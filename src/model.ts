@@ -47,6 +47,9 @@ export class ToshihikoModel extends EventEmitter2 {
     /** 缓存实例 / Cache instance */
     public readonly cache: any;
 
+    /** 关联的数据类（通过装饰器定义时）/ Associated data class (when defined via decorators) */
+    public $dataClass: Function | null = null;
+
     /** 字段名到列名的映射 / Field name to column name mapping */
     public readonly nameToColumn: ObjStatic = {};
     /** 列名到字段名的映射 / Column name to field name mapping */

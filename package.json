@@ -21,6 +21,7 @@
     "eventemitter2": "^6.4.9",
     "lodash": "^4.17.21",
     "otrans": "^1.0.1",
+    "reflect-metadata": "^0.2.2",
     "scarlet-task": "^2.0.0",
     "sqlstring": "^2.3.3",
     "toshihiko-mysqlparser": "^1.0.0"

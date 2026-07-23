@@ -12,6 +12,7 @@ import { EventEmitter2 } from "eventemitter2";
 import { getParamNames, promisify } from "./util/common";
 import { ToshihikoModel } from "./model";
 import { ObjStatic, ToshihikoOptions, SchemaDefinition, ModelOptions, CacheOptions, CacheInstance, ResultCallback, PromisifiedCallback } from "./types";
+import { extractSchemaFromClass, getTableMetadata } from "./decorators";
 
 /**
  * Toshihiko 主类 / Toshihiko main class
@@ -97,13 +98,55 @@ export class Toshihiko extends EventEmitter2 {
 
     /**
      * 定义模型 / Define a model
-     * @param collectionName 表名 / Table name
-     * @param schema 字段定义数组 / Array of field definitions
+     *
+     * 支持两种方式 / Supports two ways:
+     * 1. define(tableName, schema[], options?) - 传统方式 / Traditional way
+     * 2. define(Class, options?) - 通过装饰器类 / Via decorated class
+     * 3. define(tableName, Class, options?) - 指定表名 + 类 / Explicit table name + class
+     *
+     * @param collectionNameOrClass 表名或类 / Table name or class
+     * @param schemaOrClassOrOptions Schema 数组、类或选项 / Schema array, class, or options
      * @param options 模型选项 / Model options
      * @returns 模型实例 / Model instance
      */
-    define(collectionName: string, schema: SchemaDefinition[], options?: ModelOptions): ToshihikoModel {
+    define(collectionNameOrClass: string | Function, schemaOrClassOrOptions?: SchemaDefinition[] | Function | ModelOptions, options?: ModelOptions): ToshihikoModel {
+        let collectionName: string;
+        let schema: SchemaDefinition[];
+        let dataClass: Function | null = null;
+
+        // 情况 1: define(Class) 或 define(Class, options)
+        // Case 1: define(Class) or define(Class, options)
+        if (typeof collectionNameOrClass === "function") {
+            dataClass = collectionNameOrClass;
+            const tableName = getTableMetadata(dataClass);
+            if (!tableName) {
+                throw new Error(
+                    `Class "${dataClass.name}" has no @Table decorator. ` +
+                    `Either add @Table("tableName") to the class or use define("tableName", Class).`
+                );
+            }
+            collectionName = tableName;
+            schema = extractSchemaFromClass(dataClass);
+            options = (schemaOrClassOrOptions as ModelOptions) || undefined;
+        }
+        // 情况 2: define(tableName, Class) 或 define(tableName, Class, options)
+        // Case 2: define(tableName, Class) or define(tableName, Class, options)
+        else if (typeof schemaOrClassOrOptions === "function") {
+            collectionName = collectionNameOrClass;
+            dataClass = schemaOrClassOrOptions;
+            schema = extractSchemaFromClass(dataClass);
+        }
+        // 情况 3: define(tableName, schema[], options?) - 传统方式
+        // Case 3: define(tableName, schema[], options?) - Traditional way
+        else {
+            collectionName = collectionNameOrClass;
+            schema = schemaOrClassOrOptions as SchemaDefinition[];
+        }
+
         const model = new ToshihikoModel(collectionName, this, schema, options);
+        if (dataClass) {
+            model.$dataClass = dataClass;
+        }
         return model;
     }
 
