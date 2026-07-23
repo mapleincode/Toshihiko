@@ -16,6 +16,15 @@
 * **types:** 添加完整的 TypeScript 类型定义 ([src/types.ts](https://github.com/XadillaX/Toshihiko/blob/master/src/types.ts))
 * **build:** 添加 TypeScript 编译配置，输出到 dist/ 目录
 * **test:** 使用 Jest + ts-jest 重写所有测试用例（9 个测试套件，171 个测试）
+* **decorators:** 新增 `@Table` 和 `@Column` 装饰器，支持通过 class 定义模型 ([src/decorators.ts](https://github.com/XadillaX/Toshihiko/blob/master/src/decorators.ts))
+* **define:** `define()` 方法支持传入装饰器类，自动生成 schema
+* **yukari:** Yukari 新增 `getData<T>()` 方法，返回完整的 class 实例对象
+* **model-generator:** 新增模型生成器，支持从数据库自动生成所有表的 class 定义文件 ([src/model_generator.ts](https://github.com/XadillaX/Toshihiko/blob/master/src/model_generator.ts))
+* **initModel:** 新增 `initModel({ overwrite? })` 方法，从数据库读取表结构并生成 TypeScript 模型文件
+* **modelPath:** `ToshihikoOptions` 新增 `modelPath` 参数，实例化时自动扫描并加载路径下所有模型 class
+* **models:** Toshihiko 实例新增 `models` Map，统一管理已注册的模型
+* **options-type:** `ToshihikoOptions` 和 `AdapterOptions` 继承 mysql2 `PoolOptions`，提供完整的连接池参数类型提示
+* **comments:** 所有源文件添加中英文双语注释
 
 
 ### Bug Fixes
@@ -30,6 +39,7 @@
 
 * **dayjs:** 替换 moment 作为日期处理库
 * **typescript:** 添加 TypeScript 5.x 作为开发依赖
+* **reflect-metadata:** 添加装饰器元数据支持
 * **jest:** 替换 mocha 作为测试框架
 * **ts-jest:** 添加 TypeScript 测试支持
 * **@types/*:** 添加所有依赖的类型定义

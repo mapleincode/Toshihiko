@@ -20,6 +20,9 @@ export { ToshihikoField } from "./field";
 // 导出装饰器 / Export decorators
 export { Table, Column, ColumnOptions, extractSchemaFromClass, getColumnsMetadata, getTableMetadata } from "./decorators";
 
+// 导出模型生成器 / Export model generator
+export { generateModels, scanModelClasses, InitModelOptions } from "./model_generator";
+
 // 导出类型定义 / Export type definitions
 export * from "./types";
 

@@ -5,6 +5,8 @@
  * Type definitions / 类型定义
  */
 
+import { PoolOptions } from "mysql2";
+
 /** 通用对象类型 / Generic object type */
 export type ObjStatic = { [key: string]: any };
 
@@ -106,32 +108,34 @@ export interface CacheInstance {
 
 /**
  * Toshihiko 主类配置选项 / Toshihiko main class options
+ * 继承 mysql2 的 PoolOptions，大部分参数直接透传给 mysql2 连接池
+ * Extends mysql2 PoolOptions, most parameters are passed through to the mysql2 connection pool
  */
-export interface ToshihikoOptions {
+export interface ToshihikoOptions extends PoolOptions {
     /** 缓存配置 / Cache configuration */
     cache?: CacheOptions | CacheInstance;
-    [key: string]: any;
+    /** 数据库用户名（mysql2 中为 user）/ Database username (maps to mysql2's user) */
+    username?: string;
+    /** 是否显示 SQL / Whether to show SQL */
+    showSql?: boolean | ((sql: string) => void);
+    /** 自定义 mysql 包名 / Custom mysql package name */
+    package?: string;
+    /** 模型文件路径（配置后自动扫描加载 class 定义）/ Model files path (auto-scan and load class definitions when configured) */
+    modelPath?: string;
 }
 
 /**
  * 适配器配置选项 / Adapter configuration options
+ * 继承 mysql2 的 PoolOptions，包含连接池的所有配置
+ * Extends mysql2 PoolOptions, includes all connection pool configurations
  */
-export interface AdapterOptions {
-    /** 数据库用户名 / Database username */
+export interface AdapterOptions extends PoolOptions {
+    /** 数据库用户名（映射为 mysql2 的 user）/ Database username (maps to mysql2's user) */
     username?: string;
-    /** 数据库密码 / Database password */
-    password?: string;
-    /** 数据库名 / Database name */
-    database?: string;
-    /** 主机地址 / Host address */
-    host?: string;
-    /** 端口号 / Port number */
-    port?: number;
     /** 是否显示 SQL / Whether to show SQL */
     showSql?: boolean | ((sql: string) => void);
-    /** 自定义 mysql 包 / Custom mysql package */
+    /** 自定义 mysql 包名（如 "mysql" 或 "mysql2"）/ Custom mysql package name (e.g. "mysql" or "mysql2") */
     package?: string;
-    [key: string]: any;
 }
 
 /**
