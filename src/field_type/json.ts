@@ -12,16 +12,16 @@ const Json: BaseType<ObjStatic> = {
     /**
      * Restore parsed value to database format
      */
-    restore(parsed: any): string {
+    restore(parsed: unknown): string {
         return JSON.stringify(parsed);
     },
 
     /**
      * Parse original database value
      */
-    parse(orig: any): ObjStatic {
+    parse(orig: unknown): ObjStatic {
         try {
-            return JSON.parse(orig);
+            return JSON.parse(orig as string);
         } catch (e) {
             /* istanbul ignore if */
             if (process.env.NODE_ENV !== "test") {
@@ -37,7 +37,7 @@ const Json: BaseType<ObjStatic> = {
     /**
      * Check equality
      */
-    equal(a: any, b: any): boolean {
+    equal(a: unknown, b: unknown): boolean {
         if (a === b) {
             return true;
         }

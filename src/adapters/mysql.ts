@@ -13,6 +13,10 @@ import { BaseAdapter } from "./base";
 import { extend } from "../util/common";
 import { escape } from "../util/escaper";
 import { ObjStatic, QueryOptions, ResultCallback } from "../types";
+import type { Toshihiko } from "../toshihiko";
+import type { ToshihikoModel } from "../model";
+import type { ToshihikoQuery } from "../query";
+import type { AdapterData, DatabaseConnection, CacheInstance } from "../types";
 
 const debug = createDebug("toshihiko:adapter:mysql");
 
@@ -43,7 +47,7 @@ export class MySQLAdapter extends BaseAdapter {
     public readonly format: (sql: string, params?: any[]) => string;
     public declare readonly package: string;
 
-    constructor(parent: any, options?: ObjStatic) {
+    constructor(parent: Toshihiko, options?: ObjStatic) {
         super(parent, options);
 
         this.options = extend({
@@ -58,9 +62,9 @@ export class MySQLAdapter extends BaseAdapter {
             this.options.showSql = console.log.bind(console);
         }
 
-        const PASSWORD = this.options.password;
-        this.username = this.options.username;
-        this.database = this.options.database;
+        const PASSWORD = this.options.password as string;
+        this.username = this.options.username as string;
+        this.database = this.options.database as string;
 
         try {
             delete this.options.username;
@@ -89,8 +93,8 @@ export class MySQLAdapter extends BaseAdapter {
             }
         } else {
             debug(`use package "${this.options.package}" as adapter`);
-            mysql = require(this.options.package);
-            (this as any).package = this.options.package;
+            mysql = require(this.options.package as string);
+            (this as any).package = this.options.package as string;
         }
 
         this.format = mysql.format.bind(mysql);
@@ -118,7 +122,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Make where segment with field kv pair
      */
-    makeFieldWhere(model: any, key: string, condition: any, logic?: string): string {
+    makeFieldWhere(model: ToshihikoModel, key: string, condition: unknown, logic?: string): string {
         logic = (logic || "AND").toUpperCase() === "OR" ? "OR" : "AND";
         const field = model.fieldNamesMap[key];
         if (!field) {
@@ -141,14 +145,15 @@ export class MySQLAdapter extends BaseAdapter {
             return `\`${field.column}\` IS NULL`;
         }
 
+        const condObj = condition as ObjStatic;
         let redundant = false;
         const fragments: string[] = [];
 
-        Object.keys(condition).forEach((fieldLogic) => {
+        Object.keys(condObj).forEach((fieldLogic) => {
             if (redundant) return;
 
             fieldLogic = fieldLogic.toLowerCase();
-            let fragCond = condition[fieldLogic];
+            let fragCond = condObj[fieldLogic];
 
             switch (fieldLogic) {
                 case "$and":
@@ -281,7 +286,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Make where segment with array
      */
-    makeArrayWhere(model: any, condition: any[], logic?: string): string {
+    makeArrayWhere(model: ToshihikoModel, condition: ObjStatic[], logic?: string): string {
         if (!Array.isArray(condition)) {
             throw new Error("Non-array condition.");
         }
@@ -293,7 +298,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Make where segment
      */
-    makeWhere(model: any, condition: any, logic?: string): string {
+    makeWhere(model: ToshihikoModel, condition: ObjStatic, logic?: string): string {
         logic = (logic || "AND").toUpperCase() === "OR" ? "OR" : "AND";
 
         if (Array.isArray(condition)) {
@@ -325,7 +330,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Make order segment
      */
-    makeOrder(model: any, order: any[]): string {
+    makeOrder(model: ToshihikoModel, order: ObjStatic[]): string {
         const orderArr = _.compact(order.map((o) => {
             const key = Object.keys(o)[0];
             if (!key) return null;
@@ -342,14 +347,14 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Make limit segment
      */
-    makeLimit(model: any, limit: any[]): string {
-        return limit.map((l) => parseInt(l, 10) || 0).join(", ");
+    makeLimit(model: ToshihikoModel, limit: number[]): string {
+        return limit.map((l) => parseInt(String(l), 10) || 0).join(", ");
     }
 
     /**
      * Make force index segment
      */
-    makeIndex(model: any, index: string): string {
+    makeIndex(model: ToshihikoModel, index: string): string {
         if (!index) return "";
         return `FORCE INDEX(\`${index}\`)`;
     }
@@ -357,7 +362,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Make sql of SET
      */
-    makeSet(model: any, update: ObjStatic): string {
+    makeSet(model: ToshihikoModel, update: ObjStatic): string {
         let pattern = "";
         let params: any[] = [];
 
@@ -393,7 +398,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Make sql of SELECT
      */
-    makeFind(model: any, options?: QueryOptions): string {
+    makeFind(model: ToshihikoModel, options?: QueryOptions): string {
         options = options || {};
 
         let fields = options.fields;
@@ -443,7 +448,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Make sql of UPDATE
      */
-    makeUpdate(model: any, options?: QueryOptions): string {
+    makeUpdate(model: ToshihikoModel, options?: QueryOptions): string {
         options = options || {};
         const set = this.makeSet(model, options.update || {});
         if (!set) throw new Error("no set data.");
@@ -485,7 +490,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Make sql of DELETE
      */
-    makeDelete(model: any, options?: QueryOptions): string {
+    makeDelete(model: ToshihikoModel, options?: QueryOptions): string {
         options = options || {};
         let sql = `DELETE FROM \`${model.name}\``;
 
@@ -523,7 +528,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Make SQL
      */
-    makeSql(type: string, model: any, options?: QueryOptions): string {
+    makeSql(type: string, model: ToshihikoModel, options?: QueryOptions): string {
         if (type === "count") {
             options = options || {};
             options.count = true;
@@ -541,7 +546,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Find records with no cache
      */
-    findWithNoCache(model: any, callback: ResultCallback, options?: QueryOptions): void {
+    findWithNoCache(model: ToshihikoModel, callback: ResultCallback, options?: QueryOptions): void {
         options = options || {};
         let sql: string;
         try {
@@ -552,7 +557,7 @@ export class MySQLAdapter extends BaseAdapter {
             });
         }
 
-        this.execute(options.conn, sql, function (err: any, rows: any) {
+        this.execute(options.conn ?? null, sql, function (err: any, rows: any) {
             if (err) {
                 return callback(err, undefined, sql);
             }
@@ -568,7 +573,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Find records with cache
      */
-    findWithCache(cache: any, model: any, callback: ResultCallback, options?: QueryOptions): void {
+    findWithCache(cache: CacheInstance, model: ToshihikoModel, callback: ResultCallback, options?: QueryOptions): void {
         options = options || {};
         const self = this;
         const primaryKeys = model.primaryKeys.map((field: any) => field.name);
@@ -585,7 +590,7 @@ export class MySQLAdapter extends BaseAdapter {
             });
         }
 
-        this.execute(options.conn, pkSQL, function (err: any, rows: any) {
+        this.execute(options.conn ?? null, pkSQL, function (err: any, rows: any) {
             if (err) {
                 options!.fields = origFields as string[];
                 let sql: string;
@@ -610,7 +615,7 @@ export class MySQLAdapter extends BaseAdapter {
                     let sql: string;
                     try {
                         sql = self.makeSql("find", model, {
-                            where: model.convertColumnToName(rows[idx]),
+                            where: model.convertColumnToName(rows[idx]) as ObjStatic,
                             limit: [0, 1],
                             fields: totalFields,
                         });
@@ -619,7 +624,7 @@ export class MySQLAdapter extends BaseAdapter {
                         return taskObject.done();
                     }
 
-                    self.execute(options!.conn, sql, function (err: any, row: any) {
+                    self.execute(options!.conn ?? null, sql, function (err: any, row: any) {
                         if (err) {
                             errors.push(err);
                             return taskObject.done();
@@ -702,7 +707,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Make query to options
      */
-    queryToOptions(query: any, options?: ObjStatic): QueryOptions {
+    queryToOptions(query: ToshihikoQuery, options?: ObjStatic): QueryOptions {
         const _options = extend({
             fields: query._fields,
             where: query._where,
@@ -730,7 +735,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Count a condition
      */
-    count(query: any, callback: ResultCallback): void {
+    count(query: ToshihikoQuery, callback: ResultCallback): void {
         const _options = this.queryToOptions(query, {});
         const sql = this.makeSql("count", query.model, _options);
         this.execute(query._conn, sql, function (err: any, rows: any) {
@@ -742,7 +747,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Find with a condition
      */
-    find(query: any, callback: ResultCallback, options?: ObjStatic): void {
+    find(query: ToshihikoQuery, callback: ResultCallback, options?: ObjStatic): void {
         const _options = this.queryToOptions(query, options);
         if (!query.cache || _options.noCache) {
             return this.findWithNoCache(query.model, callback, _options);
@@ -754,7 +759,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Update by query
      */
-    updateByQuery(query: any, callback: ResultCallback): void {
+    updateByQuery(query: ToshihikoQuery, callback: ResultCallback): void {
         const self = this;
         const options = this.queryToOptions(query);
         const model = query.model;
@@ -789,7 +794,7 @@ export class MySQLAdapter extends BaseAdapter {
                 debug("find related rows when updating", relatedSql);
                 self.execute(query._conn, relatedSql, function (err: any, result: any) {
                     if (err) return cb(err);
-                    model.cache.deleteKeys(self.getDBName(), model.name, result, function (err: any) {
+                    model.cache!.deleteKeys(self.getDBName(), model.name, result, function (err: any) {
                         options.fields = tempFields;
                         cb(err);
                     });
@@ -809,7 +814,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Delete by query
      */
-    deleteByQuery(query: any, callback: ResultCallback): void {
+    deleteByQuery(query: ToshihikoQuery, callback: ResultCallback): void {
         const self = this;
         const options = this.queryToOptions(query);
         const model = query.model;
@@ -844,7 +849,7 @@ export class MySQLAdapter extends BaseAdapter {
                 debug("find related rows when deleting", relatedSql);
                 self.execute(query._conn, relatedSql, function (err: any, result: any) {
                     if (err) return cb(err);
-                    model.cache.deleteKeys(self.getDBName(), model.name, result, function (err: any) {
+                    model.cache!.deleteKeys(self.getDBName(), model.name, result, function (err: any) {
                         options.fields = tempFields;
                         cb(err);
                     });
@@ -864,7 +869,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Insert record
      */
-    insert(model: any, conn: any, data: any[], callback: ResultCallback): void {
+    insert(model: ToshihikoModel, conn: DatabaseConnection, data: AdapterData[], callback: ResultCallback): void {
         const primaryValues: ObjStatic = {};
         const _set = data.reduce((_set: string[], data) => {
             if (data.value === null) {
@@ -916,12 +921,12 @@ export class MySQLAdapter extends BaseAdapter {
                 where = primaryValues;
             }
 
-            let _model = model;
+            const _query = conn ? model.conn(conn) : model.where(where);
             if (conn) {
-                _model = _model.conn(conn);
+                _query.where(where);
             }
 
-            _model.where(where).findOne(function (err: any, row: any) {
+            _query.findOne(function (err: any, row: any) {
                 if (err) {
                     return callback(err, undefined, sql);
                 }
@@ -938,7 +943,7 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Update record
      */
-    update(model: any, conn: any, pk: ObjStatic, data: any[], callback: ResultCallback): void {
+    update(model: ToshihikoModel, conn: DatabaseConnection, pk: ObjStatic, data: AdapterData[], callback: ResultCallback): void {
         if (!pk || !data) {
             return process.nextTick(function () {
                 callback(new Error("Invalid parameters."));
@@ -992,7 +997,7 @@ export class MySQLAdapter extends BaseAdapter {
                 debug("find related row when updating Yukari", relatedSql);
                 self.execute(conn, relatedSql, function (err: any, result: any) {
                     if (err) return cb(err);
-                    model.cache.deleteKeys(self.getDBName(), model.name, result, function (err: any) {
+                    model.cache!.deleteKeys(self.getDBName(), model.name, result, function (err: any) {
                         return cb(err);
                     });
                 });
@@ -1015,21 +1020,21 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Execute SQL
      */
-    execute(conn: any, sql?: string, params?: any, callback?: ResultCallback): void {
+    execute(conn: DatabaseConnection | string, sql?: string, params?: unknown, callback?: ResultCallback): void {
         if (typeof conn === "string") {
-            callback = params;
+            callback = params as ResultCallback;
             params = sql;
             sql = conn;
             conn = null;
         }
 
         if (typeof params === "function") {
-            callback = params;
+            callback = params as ResultCallback;
             params = undefined;
         }
 
-        if (params && ((params as any[]).length || !Array.isArray(params))) {
-            sql = this.format(sql!, params);
+        if (params && ((params as unknown[]).length || !Array.isArray(params))) {
+            sql = this.format(sql!, params as unknown[]);
         }
 
         debug(`executing sql 【${sql}】`);
@@ -1038,15 +1043,15 @@ export class MySQLAdapter extends BaseAdapter {
         }
 
         if (conn) {
-            conn.query(sql, function (err: any, rows: any) {
-                callback!(err, rows);
+            (conn as import("mysql2").PoolConnection).query(sql!, function (err: Error | null, rows: unknown) {
+                callback!(err ?? undefined, rows);
             });
         } else {
-            this.mysql.getConnection(function (err: any, conn: any) {
-                if (err) return callback!(err);
-                conn.query(sql, function (err: any, rows: any) {
+            this.mysql.getConnection(function (err: Error | null, conn: import("mysql2").PoolConnection) {
+                if (err) return callback!(err ?? undefined);
+                conn.query(sql!, function (err: Error | null, rows: unknown) {
                     conn.release();
-                    callback!(err, rows);
+                    callback!(err ?? undefined, rows);
                 });
             });
         }
@@ -1071,8 +1076,9 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Commit transaction
      */
-    commit(conn: any, callback: ResultCallback): void {
-        conn.commit(function (err: any) {
+    commit(conn: DatabaseConnection, callback: ResultCallback): void {
+        if (!conn) return process.nextTick(() => callback(new Error("no connection.")));
+        conn.commit(function (err: Error | null) {
             if (err) {
                 return callback(err);
             }
@@ -1084,8 +1090,9 @@ export class MySQLAdapter extends BaseAdapter {
     /**
      * Rollback transaction
      */
-    rollback(conn: any, callback: ResultCallback): void {
-        conn.rollback(function (err: any) {
+    rollback(conn: DatabaseConnection, callback: ResultCallback): void {
+        if (!conn) return process.nextTick(() => callback(new Error("no connection.")));
+        conn.rollback(function (err: Error | null) {
             if (err) {
                 return callback(err);
             }

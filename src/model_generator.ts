@@ -23,6 +23,8 @@
 import * as fs from "fs";
 import * as path from "path";
 import createDebug from "debug";
+import type { BaseAdapter } from "./adapters/base";
+import { ObjStatic } from "./types";
 
 const debug = createDebug("toshihiko:model-generator");
 
@@ -224,7 +226,7 @@ function generateClassContent(tableName: string, columns: ColumnInfo[]): string 
  * @returns 生成的文件列表 / List of generated files
  */
 export async function generateModels(
-    adapter: any,
+    adapter: BaseAdapter,
     modelPath: string,
     options?: InitModelOptions
 ): Promise<string[]> {
@@ -238,8 +240,8 @@ export async function generateModels(
     }
 
     // 查询所有表 / Query all tables
-    const tables: any[] = await new Promise((resolve, reject) => {
-        adapter.execute("SHOW TABLES", (err: any, rows: any[]) => {
+    const tables: ObjStatic[] = await new Promise((resolve, reject) => {
+        adapter.execute("SHOW TABLES", (err: Error | undefined, rows: ObjStatic[]) => {
             if (err) return reject(err);
             resolve(rows);
         });
@@ -256,7 +258,7 @@ export async function generateModels(
 
         // 查询表结构 / Query table structure
         const columns: ColumnInfo[] = await new Promise((resolve, reject) => {
-            adapter.execute(`SHOW COLUMNS FROM \`${tableName}\``, (err: any, rows: ColumnInfo[]) => {
+            adapter.execute(`SHOW COLUMNS FROM \`${tableName}\``, (err: Error | undefined, rows: ColumnInfo[]) => {
                 if (err) return reject(err);
                 resolve(rows);
             });
@@ -330,8 +332,8 @@ export function scanModelClasses(modelPath: string): Function[] {
                     }
                 }
             }
-        } catch (e: any) {
-            debug(`failed to load ${file}: ${e.message}`);
+        } catch (e: unknown) {
+            debug(`failed to load ${file}: ${(e as Error).message}`);
         }
     }
 

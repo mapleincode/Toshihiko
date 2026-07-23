@@ -10,7 +10,10 @@ import createDebug from "debug";
 import { EventEmitter2 } from "eventemitter2";
 
 import { extend } from "../util/common";
-import { ObjStatic, ResultCallback } from "../types";
+import { ObjStatic, ResultCallback, AdapterData, DatabaseConnection } from "../types";
+import type { Toshihiko } from "../toshihiko";
+import type { ToshihikoModel } from "../model";
+import type { ToshihikoQuery } from "../query";
 
 const debug = createDebug("toshihiko:adapter:base");
 
@@ -29,16 +32,16 @@ const debug = createDebug("toshihiko:adapter:base");
  */
 export class BaseAdapter extends EventEmitter2 {
     /** 父级 Toshihiko 实例 / Parent Toshihiko instance */
-    public readonly parent: any;
+    public readonly parent: Toshihiko;
     /** 适配器选项 / Adapter options */
-    public options: ObjStatic;
+    public options: Record<string, unknown>;
 
     /**
      * 创建适配器 / Create an adapter
      * @param parent Toshihiko 实例 / Toshihiko instance
      * @param options 配置选项 / Configuration options
      */
-    constructor(parent: any, options?: ObjStatic) {
+    constructor(parent: Toshihiko, options?: Record<string, unknown>) {
         super();
 
         this.parent = parent;
@@ -53,8 +56,8 @@ export class BaseAdapter extends EventEmitter2 {
      * @param callback 回调函数 / Callback function
      * @param options 查询选项 / Find options
      */
-    find(query: any, callback: ResultCallback, options?: ObjStatic): void {
-        options = null as any;
+    find(query: ToshihikoQuery, callback: ResultCallback, options?: ObjStatic): void {
+        options = undefined;
         process.nextTick(function () {
             callback(new Error("this adapter's find function is not implemented yet."));
         });
@@ -65,7 +68,7 @@ export class BaseAdapter extends EventEmitter2 {
      * @param query 查询对象 / Query object
      * @param callback 回调函数 / Callback function
      */
-    count(query: any, callback: ResultCallback): void {
+    count(query: ToshihikoQuery, callback: ResultCallback): void {
         process.nextTick(function () {
             callback(new Error("this adapter's count function is not implemented yet."));
         });
@@ -76,7 +79,7 @@ export class BaseAdapter extends EventEmitter2 {
      * @param query 查询对象 / Query object
      * @param callback 回调函数 / Callback function
      */
-    updateByQuery(query: any, callback: ResultCallback): void {
+    updateByQuery(query: ToshihikoQuery, callback: ResultCallback): void {
         process.nextTick(function () {
             callback(new Error("this adapter's updateByQuery function is not implemented yet."));
         });
@@ -87,7 +90,7 @@ export class BaseAdapter extends EventEmitter2 {
      * @param query 查询对象 / Query object
      * @param callback 回调函数 / Callback function
      */
-    deleteByQuery(query: any, callback: ResultCallback): void {
+    deleteByQuery(query: ToshihikoQuery, callback: ResultCallback): void {
         process.nextTick(function () {
             callback(new Error("this adapter's deleteByQuery function is not implemented yet."));
         });
@@ -100,7 +103,7 @@ export class BaseAdapter extends EventEmitter2 {
      * @param data 插入数据 / Insert data
      * @param callback 回调函数 / Callback function
      */
-    insert(model: any, conn: any, data: any[], callback: ResultCallback): void {
+    insert(model: ToshihikoModel, conn: DatabaseConnection, data: AdapterData[], callback: ResultCallback): void {
         process.nextTick(function () {
             callback(new Error("this adapter's insert function is not implemented yet."));
         });
@@ -114,7 +117,7 @@ export class BaseAdapter extends EventEmitter2 {
      * @param data 更新数据 / Update data
      * @param callback 回调函数 / Callback function
      */
-    update(model: any, conn: any, pk: ObjStatic, data: any[], callback: ResultCallback): void {
+    update(model: ToshihikoModel, conn: DatabaseConnection, pk: ObjStatic, data: AdapterData[], callback: ResultCallback): void {
         process.nextTick(function () {
             callback(new Error("this adapter's update function is not implemented yet."));
         });
@@ -124,8 +127,8 @@ export class BaseAdapter extends EventEmitter2 {
      * 执行原始 SQL / Execute SQL
      * @param args SQL 语句和回调 / SQL statement and callback
      */
-    execute(...args: any[]): void {
-        const callback = args[args.length - 1];
+    execute(...args: unknown[]): void {
+        const callback = args[args.length - 1] as ResultCallback;
         process.nextTick(function () {
             callback(new Error("this adapter's execute function is not implemented yet."));
         });
@@ -154,7 +157,7 @@ export class BaseAdapter extends EventEmitter2 {
      * @param conn 连接对象 / Connection object
      * @param callback 回调函数 / Callback function
      */
-    commit(conn: any, callback: ResultCallback): void {
+    commit(conn: DatabaseConnection, callback: ResultCallback): void {
         process.nextTick(function () {
             callback(new Error("this adapter's commit function is not implemented yet."));
         });
@@ -165,7 +168,7 @@ export class BaseAdapter extends EventEmitter2 {
      * @param conn 连接对象 / Connection object
      * @param callback 回调函数 / Callback function
      */
-    rollback(conn: any, callback: ResultCallback): void {
+    rollback(conn: DatabaseConnection, callback: ResultCallback): void {
         process.nextTick(function () {
             callback(new Error("this adapter's rollback function is not implemented yet."));
         });

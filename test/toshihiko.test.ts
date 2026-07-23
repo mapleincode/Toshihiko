@@ -12,7 +12,7 @@ import { Cache } from "./util/cache";
 describe("toshihiko", () => {
     describe("create", () => {
         it("should create with base adapter", () => {
-            const options = { foo: 1 };
+            const options = { foo: 1 } as any;
             const toshihiko = new Toshihiko("base", options);
             expect(toshihiko.options).toEqual(options);
             expect(toshihiko.adapter).toBeInstanceOf(BaseAdapter);

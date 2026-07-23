@@ -11,7 +11,11 @@ import async from "async";
 
 import { promisify } from "./util/common";
 import FieldType from "./field_type";
-import { ObjStatic, OnlyErrorCallback, ResultCallback, AdapterData, PromisifiedCallback } from "./types";
+import { ObjStatic, OnlyErrorCallback, ResultCallback, AdapterData, PromisifiedCallback, CacheInstance, DatabaseConnection, IfError } from "./types";
+import type { ToshihikoModel } from "./model";
+import type { Toshihiko } from "./toshihiko";
+import type { ToshihikoField } from "./field";
+import type { BaseAdapter } from "./adapters/base";
 
 /** Yukari 来源类型 / Yukari source type */
 export type YukariSource = "new" | "query" | "delete";
@@ -37,11 +41,11 @@ export class Yukari {
     [key: string]: any;
 
     /** 模型实例 / Model instance */
-    public $model: any;
+    public $model: ToshihikoModel;
     /** Toshihiko 实例 / Toshihiko instance */
-    public $toshihiko: any;
+    public $toshihiko: Toshihiko;
     /** Schema 字段数组 / Schema fields array */
-    public $schema: any[];
+    public $schema: ToshihikoField[];
     /** 原始数据 / Original data */
     public $origData: ObjStatic;
     /** 数据来源 / Data source */
@@ -51,13 +55,13 @@ export class Yukari {
     /** 表名 / Table name */
     public $tableName: string;
     /** 缓存实例 / Cache instance */
-    public $cache: any;
+    public $cache: CacheInstance | null;
     /** 是否来自缓存 / Whether from cache */
     public $fromCache: boolean;
     /** 数据库适配器 / Database adapter */
-    public $adapter: any;
-    /** 关联的数据类（必选）/ Associated data class (required) */
-    public $dataClass: Function;
+    public $adapter: BaseAdapter;
+    /** 关联的数据类（可选）/ Associated data class (optional) */
+    public $dataClass: Function | undefined;
 
     /** 兼容别名：_initRow / Compatibility alias: _initRow */
     public _initRow: (row: ObjStatic, rowInOrigName?: boolean) => void;
@@ -71,7 +75,7 @@ export class Yukari {
      * @param model 模型实例 / Model instance
      * @param source 数据来源 / Data source
      */
-    constructor(model: any, source: YukariSource) {
+    constructor(model: ToshihikoModel, source: YukariSource) {
         this.$model = model;
         this.$toshihiko = model.parent;
         this.$schema = model.schema;
@@ -179,7 +183,7 @@ export class Yukari {
      * @param value 字段值 / Field value
      * @param callback 回调函数 / Callback function
      */
-    validateOne(name: string, value: any, callback: OnlyErrorCallback): void {
+    validateOne(name: string, value: unknown, callback: OnlyErrorCallback): void {
         const self = this;
         const fieldIdx = this.fieldIndex(name);
         if (-1 === fieldIdx) {
@@ -199,8 +203,8 @@ export class Yukari {
         let err: Error | undefined;
         let i = 0;
         async.whilst(
-            function (cb: any) { cb(null, !err && i < field.validators.length); },
-            function (cb: any) {
+            function (cb: (err: null, truthy: boolean) => void) { cb(null, !err && i < field.validators.length); },
+            function (cb: (err?: Error) => void) {
                 const validator = field.validators[i++];
                 if (validator.length <= 1) {
                     const result = validator.bind(self.$model)(value);
@@ -209,9 +213,9 @@ export class Yukari {
                         return cb(err);
                     }
                 } else {
-                    return validator.bind(self.$model)(value, function (_err: any) {
+                    return validator.bind(self.$model)(value, function (_err: Error | string | undefined) {
                         if (_err) {
-                            err = _err;
+                            err = typeof _err === "string" ? new Error(_err) : _err;
                         }
                         return cb(err);
                     });
@@ -250,14 +254,14 @@ export class Yukari {
      * @param callback 回调函数 / Callback function
      * @returns Promise 删除结果 / Promise delete result
      */
-    delete(conn?: any, callback?: ResultCallback): Promise<boolean> {
+    delete(conn?: DatabaseConnection | ResultCallback, callback?: ResultCallback): Promise<boolean> {
         if (typeof conn === "function") {
             callback = conn;
             conn = null;
         }
         if (callback === undefined) callback = function () {};
 
-        const promisifiedCallback = promisify(callback) as PromisifiedCallback;
+        const promisifiedCallback = promisify(callback) as PromisifiedCallback<boolean>;
         if (this.$source === "new") {
             promisifiedCallback(new Error("You can't call this function via a new Yukari object."));
             return promisifiedCallback.promise;
@@ -266,7 +270,7 @@ export class Yukari {
         // 获取主键值 / Get primary key values
         let pk: ObjStatic;
         if (this.$model.primaryKeys.length) {
-            pk = this.$model.primaryKeys.reduce((pks: ObjStatic, field: any) => {
+            pk = this.$model.primaryKeys.reduce((pks: ObjStatic, field: ToshihikoField) => {
                 if (this.$origData[field.name]) {
                     pks[field.name] = this.$origData[field.name].data;
                 }
@@ -280,7 +284,7 @@ export class Yukari {
         }
 
         const self = this;
-        this.$model.where(pk).conn(conn).limit("0, 1").delete(function (err: any, result: any, sql: string) {
+        this.$model.where(pk).conn(conn as DatabaseConnection).limit("0, 1").delete(function (err: IfError, result: unknown, sql: unknown) {
             if (err) return promisifiedCallback(err);
             if (!result) return promisifiedCallback(new Error("unknown error."));
             self.$source = "delete";
@@ -296,14 +300,14 @@ export class Yukari {
      * @param callback 回调函数 / Callback function
      * @returns Promise 插入结果 / Promise insert result
      */
-    insert(conn?: any, callback?: ResultCallback): Promise<Yukari | null> {
+    insert(conn?: DatabaseConnection | ResultCallback, callback?: ResultCallback): Promise<Yukari | null> {
         if (typeof conn === "function") {
             callback = conn;
             conn = null;
         }
         if (callback === undefined) callback = function () {};
 
-        const promisifiedCallback = promisify(callback) as PromisifiedCallback;
+        const promisifiedCallback = promisify(callback) as PromisifiedCallback<Yukari | null>;
         if (this.$source !== "new") {
             promisifiedCallback(new Error("You must call this function via a new Yukari object."));
             return promisifiedCallback.promise;
@@ -312,8 +316,8 @@ export class Yukari {
         const self = this;
         async.waterfall([
             self.validateAll.bind(self),
-            self.$adapter.insert.bind(self.$adapter, self.$model, conn, Yukari.extractAdapterData(self.$model, self)),
-        ], function (err: any, row: any, extra: any) {
+            self.$adapter.insert.bind(self.$adapter, self.$model, (conn as DatabaseConnection) ?? null, Yukari.extractAdapterData(self.$model, self)),
+        ], function (err: Error | undefined, row: ObjStatic, extra: unknown) {
             if (err) return promisifiedCallback(err, null, extra);
 
             for (const key in row) {
@@ -339,14 +343,14 @@ export class Yukari {
      * @param callback 回调函数 / Callback function
      * @returns Promise 更新结果 / Promise update result
      */
-    update(conn?: any, callback?: ResultCallback): Promise<Yukari | null> {
+    update(conn?: DatabaseConnection | ResultCallback, callback?: ResultCallback): Promise<Yukari | null> {
         if (typeof conn === "function") {
             callback = conn;
             conn = null;
         }
         if (callback === undefined) callback = function () {};
 
-        const promisifiedCallback = promisify(callback) as PromisifiedCallback;
+        const promisifiedCallback = promisify(callback) as PromisifiedCallback<Yukari | null>;
         if (this.$source === "new") {
             promisifiedCallback(new Error("You must call this function via an old Yukari object."));
             return promisifiedCallback.promise;
@@ -384,7 +388,7 @@ export class Yukari {
         // 获取主键值 / Get primary key values
         let pk: ObjStatic;
         if (this.$model.primaryKeys.length) {
-            pk = this.$model.primaryKeys.reduce((pks: ObjStatic, field: any) => {
+            pk = this.$model.primaryKeys.reduce((pks: ObjStatic, field: ToshihikoField) => {
                 if (this.$origData[field.name]) {
                     pks[field.name] = this.$origData[field.name].data;
                 }
@@ -400,10 +404,10 @@ export class Yukari {
         const self = this;
         async.waterfall([
             self.validateAll.bind(self),
-            function (cb: any) {
-                self.$adapter.update(self.$model, conn, pk, data, cb);
+            function (cb: (err?: Error | null) => void) {
+                self.$adapter.update(self.$model, (conn as DatabaseConnection) ?? null, pk, data, cb as ResultCallback);
             },
-        ], function (err: any, extra: any) {
+        ], function (err: Error | null | undefined, extra: unknown) {
             if (err) return promisifiedCallback(err);
 
             for (const key in data) {
@@ -425,7 +429,7 @@ export class Yukari {
      * @param callback 回调函数 / Callback function
      * @returns Promise 保存结果 / Promise save result
      */
-    save(conn?: any, callback?: ResultCallback): Promise<Yukari | null> {
+    save(conn?: DatabaseConnection | ResultCallback, callback?: ResultCallback): Promise<Yukari | null> {
         if (typeof conn === "function") {
             callback = conn;
             conn = null;
@@ -465,7 +469,7 @@ export class Yukari {
                 result[key] = obj[key].data;
 
                 if (typeof this.$schema[obj[key].fieldIdx].type.toJSON === "function") {
-                    result[key] = this.$schema[obj[key].fieldIdx].type.toJSON(result[key]);
+                    result[key] = this.$schema[obj[key].fieldIdx].type.toJSON!(result[key]);
                 }
             }
             return result;
@@ -489,6 +493,9 @@ export class Yukari {
      */
     getData<T = any>(): T {
         const jsonData = this.toJSON();
+        if (!this.$dataClass) {
+            return jsonData as T;
+        }
         const instance = new (this.$dataClass as any)();
         for (const key in jsonData) {
             if (Object.prototype.hasOwnProperty.call(jsonData, key)) {
@@ -504,7 +511,7 @@ export class Yukari {
      * @param dataInYukari Yukari 数据 / Yukari data
      * @returns 适配器数据数组 / Array of adapter data
      */
-    static extractAdapterData(model: any, dataInYukari: any): AdapterData[] {
+    static extractAdapterData(model: ToshihikoModel, dataInYukari: Yukari): AdapterData[] {
         return Object.keys(dataInYukari).reduce((data: AdapterData[], key) => {
             if (!Object.prototype.hasOwnProperty.call(dataInYukari, key)) return data;
             if (key.length && key[0] === "$") return data;

@@ -1,3 +1,50 @@
+## [2.0.0](https://github.com/XadillaX/Toshihiko/compare/1.0.4...2.0.0) (2026-07-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** 项目已完全使用 TypeScript 重写
+* **node:** 最低 Node.js 版本要求从 4.0 提升到 16.0
+* **promise:** 移除 bluebird 依赖，使用原生 Promise
+* **datetime:** 移除 moment 依赖，使用 dayjs 替代
+* **test:** 测试框架从 mocha + should + istanbul 迁移到 Jest + ts-jest
+
+
+### Features
+
+* **typescript:** 使用 TypeScript 5.x 完全重写项目
+* **types:** 添加完整的 TypeScript 类型定义
+* **decorators:** 新增 `@Table` 和 `@Column` 装饰器，支持通过 class 定义模型
+* **define:** `define()` 方法支持装饰器类和旧版 `define(name, schema)` 两种方式
+* **yukari:** Yukari 新增 `getData<T>()` 方法，返回完整的 class 实例对象
+* **where-validation:** `where()` 条件新增运行时校验：key 必须为有效字段名，值必须符合字段类型
+* **model-generator:** 新增模型生成器，支持从数据库自动生成所有表的 class 定义文件
+* **modelPath:** `ToshihikoOptions` 新增 `modelPath` 参数，实例化时自动扫描并加载路径下所有模型 class
+* **options-type:** `ToshihikoOptions` 和 `AdapterOptions` 继承 mysql2 `PoolOptions`
+* **comments:** 所有源文件添加中英文双语注释
+
+
+### Bug Fixes
+
+* **common:** 修复 `extend()` 递归调用参数顺序错误导致深层对象合并异常
+* **datetime:** 修复 `Datetime.equal` 对不同日期返回 true 的问题
+* **query:** 修复 `field`/`orderBy` 别名绑定方式
+* **yukari:** 修复 `validateOne` 中 `async.whilst` 在 async 3.x 下的兼容性问题
+
+
+### Refactor
+
+* **types:** 全面收紧类型定义，将 `any`、`[key: string]: any` 替换为具体类型
+* **model:** `dataClass` 参数改为可选，支持旧版 API 向后兼容
+* **toshihiko:** `define()` 新增重载签名，同时支持新旧两种 API
+* **yukari:** `$dataClass` 改为可选，`getData()` 在无 dataClass 时回退返回 JSON 对象
+* **query:** `validateFieldCondition` 回退到 `fieldNamesMap` 以兼容旧版 API
+* **adapters/mysql:** 修复因类型收紧产生的级联编译错误
+* **tests:** 修复所有测试文件的类型错误，9 个套件 171 个测试全部通过
+
+
+---
+
 ## [1.0.3](https://github.com/XadillaX/Toshihiko/compare/1.0.0-alpha.10...1.0.3) (2020-07-03)
 
 

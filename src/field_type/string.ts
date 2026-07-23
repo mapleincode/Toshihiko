@@ -12,33 +12,33 @@ const Str: BaseType<string> = {
     /**
      * Restore parsed value to database format
      */
-    restore(parsed: any): string {
+    restore(parsed: unknown): string {
         if (undefined === parsed || null === parsed) {
             return "";
         }
-        return parsed.toString();
+        return (parsed as { toString(): string }).toString();
     },
 
     /**
      * Parse original database value
      */
-    parse(orig: any): string {
+    parse(orig: unknown): string {
         if (undefined === orig || null === orig) {
             return "";
         }
-        return orig.toString();
+        return (orig as { toString(): string }).toString();
     },
 
     /**
      * Check equality
      */
-    equal(a: any, b: any): boolean {
+    equal(a: unknown, b: unknown): boolean {
         if (a === b) {
             return true;
         }
 
         try {
-            return a.toString() === b.toString();
+            return (a as { toString(): string }).toString() === (b as { toString(): string }).toString();
         } catch (e) {
             return false;
         }

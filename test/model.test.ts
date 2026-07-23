@@ -15,7 +15,7 @@ describe("model", () => {
 
     describe("define", () => {
         it("should define with cache", () => {
-            const model = new ToshihikoModel("name", toshihiko, [{ name: "key1" }], {
+            const model = new ToshihikoModel("name", toshihiko, [{ name: "key1" }], undefined, {
                 cache: {
                     module: require("./util/cache"),
                 },
@@ -119,7 +119,7 @@ describe("model", () => {
             });
         }
 
-        test("where", [{ foo: "bar" }]);
+        test("where", [{ key1: "bar" }]);
         test("fields", ["key1"]);
         test("field", ["key1"]);
         test("limit", [1, 2]);
@@ -244,7 +244,7 @@ describe("model", () => {
 
         it("should commit", (done) => {
             hackAsyncReturn(model.parent.adapter, "commit", [undefined, { foo: "bar" }]);
-            model.commit({}, function (err: any, conn: any) {
+            model.commit({} as any, function (err: any, conn: any) {
                 expect(err).toBeUndefined();
                 expect(conn).toEqual({ foo: "bar" });
                 done();
@@ -253,7 +253,7 @@ describe("model", () => {
 
         it("should rollback", (done) => {
             hackAsyncReturn(model.parent.adapter, "rollback", [undefined, { foo: "bar" }]);
-            model.rollback({}, function (err: any, conn: any) {
+            model.rollback({} as any, function (err: any, conn: any) {
                 expect(err).toBeUndefined();
                 expect(conn).toEqual({ foo: "bar" });
                 done();

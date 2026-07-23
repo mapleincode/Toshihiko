@@ -14,7 +14,8 @@ import { ToshihikoField } from "./field";
 import { ToshihikoQuery } from "./query";
 import { Yukari } from "./yukari";
 import { getColumnsMetadata } from "./decorators";
-import { ObjStatic, SchemaDefinition, ModelOptions, ResultCallback, FindOptions, PromisifiedCallback } from "./types";
+import { ObjStatic, SchemaDefinition, ModelOptions, ResultCallback, FindOptions, PromisifiedCallback, CacheInstance, DatabaseConnection } from "./types";
+import type { Toshihiko } from "./toshihiko";
 
 const debug = createDebug("toshihiko:model");
 
@@ -38,7 +39,7 @@ export class ToshihikoModel extends EventEmitter2 {
     /** 表名 / Table name */
     public readonly name: string;
     /** 父级 Toshihiko 实例 / Parent Toshihiko instance */
-    public readonly parent: any;
+    public readonly parent: Toshihiko;
     /** 原始 Schema 定义 / Original schema definition */
     public readonly originalSchema: SchemaDefinition[];
     /** 模型选项 / Model options */
@@ -46,28 +47,33 @@ export class ToshihikoModel extends EventEmitter2 {
     /** 字段数组 / Array of fields */
     public readonly schema: ToshihikoField[];
     /** 缓存实例 / Cache instance */
-    public readonly cache: any;
+    public readonly cache: CacheInstance | null;
 
-    /** 关联的数据类（必选）/ Associated data class (required) */
-    public $dataClass: Function;
+    /** 关联的数据类（可选）/ Associated data class (optional) */
+    public $dataClass: Function | undefined;
 
     /** 字段名到列名的映射 / Field name to column name mapping */
-    public readonly nameToColumn: ObjStatic = {};
+    public readonly nameToColumn: Record<string, string> = {};
     /** 列名到字段名的映射 / Column name to field name mapping */
-    public readonly columnToName: ObjStatic = {};
+    public readonly columnToName: Record<string, string> = {};
     /** 列名到字段对象的映射 / Column name to field object mapping */
-    public readonly fieldColumnsMap: ObjStatic = {};
+    public readonly fieldColumnsMap: Record<string, ToshihikoField> = {};
     /** 字段名到字段对象的映射 / Field name to field object mapping */
-    public readonly fieldNamesMap: ObjStatic = {};
+    public readonly fieldNamesMap: Record<string, ToshihikoField> = {};
     /** class 属性名到字段对象的映射 / Class property name to field object mapping */
-    public readonly propertyNamesMap: ObjStatic = {};
+    public readonly propertyNamesMap: Record<string, ToshihikoField> = {};
     /** class 属性名到字段名的映射 / Class property name to field name mapping */
-    public readonly propertyToFieldName: ObjStatic = {};
+    public readonly propertyToFieldName: Record<string, string> = {};
     /** 字段名到 class 属性名的映射 / Field name to class property name mapping */
-    public readonly fieldNameToProperty: ObjStatic = {};
+    public readonly fieldNameToProperty: Record<string, string> = {};
 
     /** 兼容 0.x 版本 / Compatibility with 0.x */
-    public readonly _fieldsKeyMap: ObjStatic;
+    public readonly _fieldsKeyMap: {
+        n2c: Record<string, string>;
+        c2n: Record<string, string>;
+        name: Record<string, ToshihikoField>;
+        column: Record<string, ToshihikoField>;
+    };
 
     /**
      * 创建模型 / Create a model
@@ -77,7 +83,7 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param dataClass 关联的数据类 / Associated data class
      * @param options 模型选项 / Model options
      */
-    constructor(collectionName: string, toshihiko: any, schema: SchemaDefinition[], dataClass: Function, options?: ModelOptions) {
+    constructor(collectionName: string, toshihiko: Toshihiko, schema: SchemaDefinition[], dataClass?: Function, options?: ModelOptions) {
         super();
 
         this.name = collectionName;
@@ -121,16 +127,18 @@ export class ToshihikoModel extends EventEmitter2 {
         });
 
         // 构建 class 属性名映射 / Build class property name maps
-        const columns = getColumnsMetadata(dataClass);
-        columns.forEach((col) => {
-            const fieldName = col.options.name || col.propertyKey;
-            const field = this.fieldNamesMap[fieldName];
-            if (field) {
-                this.propertyNamesMap[col.propertyKey] = field;
-                this.propertyToFieldName[col.propertyKey] = fieldName;
-                this.fieldNameToProperty[fieldName] = col.propertyKey;
-            }
-        });
+        if (dataClass) {
+            const columns = getColumnsMetadata(dataClass);
+            columns.forEach((col) => {
+                const fieldName = col.options.name || col.propertyKey;
+                const field = this.fieldNamesMap[fieldName];
+                if (field) {
+                    this.propertyNamesMap[col.propertyKey] = field;
+                    this.propertyToFieldName[col.propertyKey] = fieldName;
+                    this.fieldNameToProperty[fieldName] = col.propertyKey;
+                }
+            });
+        }
 
         // 兼容 0.x 版本 / Compatibility with 0.x
         this._fieldsKeyMap = {
@@ -153,7 +161,7 @@ export class ToshihikoModel extends EventEmitter2 {
     /**
      * 兼容 0.x - 获取 Toshihiko 实例 / Compatibility with 0.x - get Toshihiko instance
      */
-    get toshihiko(): any {
+    get toshihiko(): Toshihiko {
         return this.parent;
     }
 
@@ -162,9 +170,9 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param callback 回调函数 / Callback function
      * @returns Promise 连接对象 / Promise connection object
      */
-    beginTransaction(callback?: ResultCallback): Promise<any> {
+    beginTransaction(callback?: ResultCallback): Promise<DatabaseConnection> {
         if (undefined === callback) callback = function () {};
-        const promisifiedCallback = promisify(callback) as PromisifiedCallback;
+        const promisifiedCallback = promisify(callback) as PromisifiedCallback<DatabaseConnection>;
 
         this.parent.adapter.beginTransaction(promisifiedCallback);
         return promisifiedCallback.promise;
@@ -175,9 +183,9 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param conn 连接对象 / Connection object
      * @param callback 回调函数 / Callback function
      */
-    commit(conn: any, callback?: ResultCallback): Promise<void> {
+    commit(conn: DatabaseConnection, callback?: ResultCallback): Promise<void> {
         if (undefined === callback) callback = function () {};
-        const promisifiedCallback = promisify(callback) as PromisifiedCallback;
+        const promisifiedCallback = promisify(callback) as PromisifiedCallback<void>;
 
         this.parent.adapter.commit(conn, promisifiedCallback);
         return promisifiedCallback.promise;
@@ -188,9 +196,9 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param conn 连接对象 / Connection object
      * @param callback 回调函数 / Callback function
      */
-    rollback(conn: any, callback?: ResultCallback): Promise<void> {
+    rollback(conn: DatabaseConnection, callback?: ResultCallback): Promise<void> {
         if (undefined === callback) callback = function () {};
-        const promisifiedCallback = promisify(callback) as PromisifiedCallback;
+        const promisifiedCallback = promisify(callback) as PromisifiedCallback<void>;
 
         this.parent.adapter.rollback(conn, promisifiedCallback);
         return promisifiedCallback.promise;
@@ -269,7 +277,7 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param conn 连接对象 / Connection object
      * @returns 查询对象 / Query object
      */
-    conn(conn: any): ToshihikoQuery {
+    conn(conn: DatabaseConnection): ToshihikoQuery {
         return (new ToshihikoQuery(this)).conn(conn);
     }
 
@@ -298,8 +306,8 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param options 查询选项 / Find options
      * @returns Promise 查询结果 / Promise find result
      */
-    find(callback?: ResultCallback | boolean | FindOptions, toJSON?: boolean | FindOptions, options?: FindOptions): Promise<any> {
-        return (new ToshihikoQuery(this)).find(callback as any, toJSON as any, options);
+    find(callback?: ResultCallback | boolean | FindOptions, toJSON?: boolean | FindOptions, options?: FindOptions): Promise<Yukari | Yukari[] | ObjStatic | ObjStatic[] | null> {
+        return (new ToshihikoQuery(this)).find(callback as ResultCallback, toJSON as boolean, options);
     }
 
     /**
@@ -309,7 +317,7 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param toJSON 是否转为 JSON / Whether to convert to JSON
      * @returns Promise 查询结果 / Promise find result
      */
-    findById(id: any, callback?: ResultCallback, toJSON?: boolean): Promise<any> {
+    findById(id: unknown, callback?: ResultCallback, toJSON?: boolean): Promise<Yukari | ObjStatic | null> {
         return (new ToshihikoQuery(this)).findById(id, callback, toJSON);
     }
 
@@ -319,7 +327,7 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param toJSON 是否转为 JSON / Whether to convert to JSON
      * @returns Promise 查询结果 / Promise find result
      */
-    findOne(callback?: ResultCallback, toJSON?: boolean): Promise<any> {
+    findOne(callback?: ResultCallback, toJSON?: boolean): Promise<Yukari | ObjStatic | null> {
         return (new ToshihikoQuery(this)).findOne(callback, toJSON);
     }
 
@@ -329,7 +337,7 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param callback 回调函数 / Callback function
      * @returns Promise 更新结果 / Promise update result
      */
-    update(data: ObjStatic, callback?: ResultCallback): Promise<any> {
+    update(data: ObjStatic, callback?: ResultCallback): Promise<unknown> {
         return (new ToshihikoQuery(this)).update(data, callback);
     }
 
@@ -338,7 +346,7 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param callback 回调函数 / Callback function
      * @returns Promise 删除结果 / Promise delete result
      */
-    delete(callback?: ResultCallback): Promise<any> {
+    delete(callback?: ResultCallback): Promise<unknown> {
         return (new ToshihikoQuery(this)).delete(callback);
     }
 
@@ -347,7 +355,7 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param args SQL 语句和回调 / SQL statement and callback
      * @returns Promise 执行结果 / Promise execute result
      */
-    execute(...args: any[]): Promise<any> {
+    execute(...args: unknown[]): Promise<unknown> {
         const query = new ToshihikoQuery(this);
         return query.execute.apply(query, args);
     }

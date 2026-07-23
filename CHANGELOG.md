@@ -41,6 +41,17 @@
 * **yukari:** 修复 `validateOne` 中 `async.whilst` 在 async 3.x 下的兼容性问题（test 函数需异步回调）
 
 
+### Refactor
+
+* **types:** 全面收紧类型定义，将 `any`、`[key: string]: any` 替换为具体类型（`unknown`、`ObjStatic`、`ToshihikoModel`、`BaseAdapter`、`DatabaseConnection` 等）
+* **model:** `dataClass` 参数改为可选，支持旧版 `define(name, schema)` API 向后兼容
+* **toshihiko:** `define()` 新增重载签名，同时支持 `define(Class)` 和 `define(name, schema, options?)` 两种方式
+* **yukari:** `$dataClass` 改为可选，`getData()` 在无 dataClass 时回退返回 JSON 对象
+* **query:** `validateFieldCondition` 回退到 `fieldNamesMap` 以兼容旧版 API；JSON 字段直接值不再被误判为操作符对象
+* **adapters/mysql:** 修复因类型收紧产生的级联编译错误（`conn ?? null`、`cache!`、`sql!`、`err ?? undefined` 等）
+* **tests:** 修复所有测试文件的类型错误，9 个套件 171 个测试全部通过
+
+
 ### Dependencies
 
 * **dayjs:** 替换 moment 作为日期处理库

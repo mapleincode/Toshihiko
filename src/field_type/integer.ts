@@ -12,25 +12,25 @@ const Integer: BaseType<number> = {
     /**
      * Restore parsed value to database format
      */
-    restore(parsed: any): number {
-        return parseInt(parsed, 10);
+    restore(parsed: unknown): number {
+        return parseInt(parsed as string, 10);
     },
 
     /**
      * Parse original database value
      */
-    parse(orig: any): number {
-        return parseInt(orig, 10);
+    parse(orig: unknown): number {
+        return parseInt(orig as string, 10);
     },
 
     /**
      * Check equality
      */
-    equal(a: any, b: any): boolean {
+    equal(a: unknown, b: unknown): boolean {
         if (a === b) {
             return true;
         }
-        return parseInt(a, 10) === parseInt(b, 10);
+        return parseInt(a as string, 10) === parseInt(b as string, 10);
     },
 };
 

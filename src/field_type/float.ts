@@ -12,25 +12,25 @@ const Float: BaseType<number> = {
     /**
      * Restore parsed value to database format
      */
-    restore(parsed: any): number {
-        return parseFloat(parsed);
+    restore(parsed: unknown): number {
+        return parseFloat(parsed as string);
     },
 
     /**
      * Parse original database value
      */
-    parse(orig: any): number {
-        return parseFloat(orig);
+    parse(orig: unknown): number {
+        return parseFloat(orig as string);
     },
 
     /**
      * Check equality
      */
-    equal(a: any, b: any): boolean {
+    equal(a: unknown, b: unknown): boolean {
         if (a === b) {
             return true;
         }
-        return parseFloat(a) === parseFloat(b);
+        return parseFloat(a as string) === parseFloat(b as string);
     },
 };
 

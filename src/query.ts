@@ -10,7 +10,12 @@ import _ from "lodash";
 
 import { promisify } from "./util/common";
 import { Yukari } from "./yukari";
-import { ObjStatic, ResultCallback, FindOptions, PromisifiedCallback } from "./types";
+import { ObjStatic, ResultCallback, FindOptions, PromisifiedCallback, DatabaseConnection, IfError } from "./types";
+import type { ToshihikoModel } from "./model";
+import type { Toshihiko } from "./toshihiko";
+import type { BaseAdapter } from "./adapters/base";
+import type { CacheInstance } from "./types";
+import type { ToshihikoField } from "./field";
 
 /** 支持的字段级操作符 / Supported field-level operators */
 const FIELD_OPERATORS = new Set([
@@ -28,7 +33,7 @@ const FIELD_OPERATORS = new Set([
  * @param fieldName 字段名（用于报错）/ Field name (for error message)
  * @param operator 操作符（用于报错）/ Operator (for error message)
  */
-function validateFieldValue(field: any, value: any, fieldName: string, operator?: string): void {
+function validateFieldValue(field: ToshihikoField, value: unknown, fieldName: string, operator?: string): void {
     // null 仅在 allowNull 时允许 / null is only allowed when allowNull is true
     if (value === null) {
         if (!field.allowNull) {
@@ -104,13 +109,17 @@ function validateFieldValue(field: any, value: any, fieldName: string, operator?
  * @param propertyKey class 属性名 / Class property name
  * @param condition 条件值 / Condition value
  */
-function validateFieldCondition(model: any, propertyKey: string, condition: any): void {
-    const field = model.propertyNamesMap[propertyKey];
+function validateFieldCondition(model: ToshihikoModel, propertyKey: string, condition: unknown): void {
+    // 优先查找 class 属性名映射，回退到字段名映射（兼容旧版 API）
+    // Prefer class property name map, fallback to field name map (backward compatible)
+    const field = model.propertyNamesMap[propertyKey] || model.fieldNamesMap[propertyKey];
     if (!field) {
-        const validKeys = Object.keys(model.propertyNamesMap).join(", ");
+        const validKeys = Object.keys(model.propertyNamesMap).length
+            ? Object.keys(model.propertyNamesMap).join(", ")
+            : Object.keys(model.fieldNamesMap).join(", ");
         throw new Error(
             `Unknown property "${propertyKey}" in where condition of model "${model.name}". ` +
-            `Valid class properties: ${validKeys}.`
+            `Valid properties: ${validKeys}.`
         );
     }
 
@@ -128,8 +137,17 @@ function validateFieldCondition(model: any, propertyKey: string, condition: any)
         return;
     }
 
-    // 操作符对象：{ age: { $gt: 18 } } / Operator object: { age: { $gt: 18 } }
-    for (const op of Object.keys(condition)) {
+    // 判断对象是否为操作符对象（键以 $ 开头）或直接值（如 JSON 字段）
+    // Determine if the object is an operator object (keys start with $) or a direct value (e.g. JSON field)
+    const condObj = condition as Record<string, unknown>;
+    const keys = Object.keys(condObj);
+    const hasOperator = keys.some((k) => k.startsWith("$"));
+    if (!hasOperator) {
+        // 没有操作符键，视为直接值（如 JSON 对象）/ No operator keys, treat as direct value (e.g. JSON object)
+        validateFieldValue(field, condition, propertyKey);
+        return;
+    }
+    for (const op of Object.keys(condObj)) {
         const opLower = op.toLowerCase();
 
         if (!FIELD_OPERATORS.has(opLower)) {
@@ -139,7 +157,7 @@ function validateFieldCondition(model: any, propertyKey: string, condition: any)
             );
         }
 
-        const opValue = condition[op];
+        const opValue = condObj[op];
 
         switch (opLower) {
             case "$and":
@@ -195,7 +213,7 @@ function validateFieldCondition(model: any, propertyKey: string, condition: any)
  * @param model 模型实例 / Model instance
  * @param condition 条件对象 / Condition object
  */
-function validateWhereCondition(model: any, condition: any): void {
+function validateWhereCondition(model: ToshihikoModel, condition: unknown): void {
     if (Array.isArray(condition)) {
         // 数组形式：[{ ... }, { ... }] 表示 AND
         // Array form: [{ ... }, { ... }] means AND
@@ -210,7 +228,7 @@ function validateWhereCondition(model: any, condition: any): void {
     }
 
     for (const key of Object.keys(condition)) {
-        const value = condition[key];
+        const value = (condition as Record<string, unknown>)[key];
 
         switch (key) {
             case "$and":
@@ -245,24 +263,24 @@ function validateWhereCondition(model: any, condition: any): void {
  * @param condition 条件对象 / Condition object
  * @returns 翻译后的条件对象 / Translated condition object
  */
-function translateConditionKeys(model: any, condition: any): any {
+function translateConditionKeys(model: ToshihikoModel, condition: unknown): ObjStatic {
     if (Array.isArray(condition)) {
-        return condition.map((item) => translateConditionKeys(model, item));
+        return condition.map((item) => translateConditionKeys(model, item)) as unknown as ObjStatic;
     }
 
     if (typeof condition !== "object" || condition === null) {
-        return condition;
+        return condition as ObjStatic;
     }
 
-    const result: any = {};
+    const result: ObjStatic = {};
     for (const key of Object.keys(condition)) {
-        const value = condition[key];
+        const value = (condition as ObjStatic)[key];
 
         switch (key) {
             case "$and":
             case "$or": {
                 if (Array.isArray(value)) {
-                    result[key] = value.map((item: any) => translateConditionKeys(model, item));
+                    result[key] = value.map((item: unknown) => translateConditionKeys(model, item));
                 } else if (typeof value === "object" && value !== null) {
                     result[key] = translateConditionKeys(model, value);
                 } else {
@@ -295,13 +313,13 @@ function translateConditionKeys(model: any, condition: any): any {
  */
 export class ToshihikoQuery {
     /** Toshihiko 实例 / Toshihiko instance */
-    public readonly toshihiko: any;
+    public readonly toshihiko: Toshihiko;
     /** 数据库适配器 / Database adapter */
-    public readonly adapter: any;
+    public readonly adapter: BaseAdapter;
     /** 模型实例 / Model instance */
-    public readonly model: any;
+    public readonly model: ToshihikoModel;
     /** 缓存实例 / Cache instance */
-    public readonly cache: any;
+    public readonly cache: CacheInstance | null;
 
     /** 查询字段 / Fields to select */
     public _fields: string[];
@@ -316,7 +334,7 @@ export class ToshihikoQuery {
     /** 强制索引 / Force index */
     public _index: string;
     /** 数据库连接 / Database connection */
-    public _conn: any;
+    public _conn: DatabaseConnection;
 
     /** 别名：field -> fields / Alias: field -> fields */
     public field: (fields: string | string[]) => ToshihikoQuery;
@@ -327,13 +345,13 @@ export class ToshihikoQuery {
      * 创建查询 / Create a query
      * @param model 模型实例 / Model instance
      */
-    constructor(model: any) {
+    constructor(model: ToshihikoModel) {
         this.toshihiko = model.parent;
         this.adapter = model.parent.adapter;
         this.model = model;
         this.cache = model.cache;
 
-        this._fields = this.model.schema.map((field: any) => field.name);
+        this._fields = this.model.schema.map((field: ToshihikoField) => field.name);
         this._limit = [];
         this._order = [];
         this._updateData = {};
@@ -483,8 +501,8 @@ export class ToshihikoQuery {
      * @returns Promise 计数结果 / Promise count result
      */
     count(callback?: ResultCallback): Promise<number> {
-        const promisifiedCallback = promisify(callback);
-        this.adapter.count(this, function (err: any, count: any, extra: any) {
+        const promisifiedCallback = promisify(callback) as PromisifiedCallback<number>;
+        this.adapter.count(this, function (err: IfError, count: unknown, extra: unknown) {
             return promisifiedCallback(err, count, extra);
         });
         return promisifiedCallback.promise;
@@ -497,7 +515,7 @@ export class ToshihikoQuery {
      * @param options 查询选项 / Find options
      * @returns Promise 查询结果 / Promise find result
      */
-    find(callback?: ResultCallback | boolean | FindOptions, toJSON?: boolean | FindOptions, options?: FindOptions): Promise<any> {
+    find(callback?: ResultCallback | boolean | FindOptions, toJSON?: boolean | FindOptions, options?: FindOptions): Promise<Yukari | Yukari[] | ObjStatic | ObjStatic[] | null> {
         // 解析灵活参数 / Parse flexible arguments
         for (let i = 0; i < arguments.length; i++) {
             switch (typeof arguments[i]) {
@@ -513,21 +531,21 @@ export class ToshihikoQuery {
         if (typeof options !== "object") options = {};
         options = options || {};
 
-        const promisifiedCallback = promisify(callback as Function) as PromisifiedCallback;
+        const promisifiedCallback = promisify(callback as Function) as PromisifiedCallback<Yukari | Yukari[] | ObjStatic | ObjStatic[] | null>;
         const self = this;
 
-        this.adapter.find(this, function (err: any, row: any, extra: any) {
+        this.adapter.find(this, function (err: IfError, row: unknown, extra: unknown) {
             if ((options as FindOptions).single && row) {
                 if (row instanceof Yukari && toJSON) {
                     row = row.toJSON();
                 } else if (!(row instanceof Yukari)) {
                     const yukari = new Yukari(self.model, "query");
-                    yukari.fillRowFromSource(row, true);
+                    yukari.fillRowFromSource(row as ObjStatic, true);
                     row = toJSON ? yukari.toJSON() : yukari;
                 }
             } else if (!(options as FindOptions).single) {
-                if (row && row.length) {
-                    row = row.map((row: any) => {
+                if (row && (row as ObjStatic[]).length) {
+                    row = (row as ObjStatic[]).map((row: ObjStatic) => {
                         if (row instanceof Yukari) return toJSON ? row.toJSON() : row;
 
                         const yukari = new Yukari(self.model, "query");
@@ -553,19 +571,21 @@ export class ToshihikoQuery {
      * @param toJSON 是否转为 JSON / Whether to convert to JSON
      * @returns Promise 查询结果 / Promise find result
      */
-    findById(_id: any, callback?: ResultCallback, toJSON?: boolean): Promise<any> {
+    findById(_id: unknown, callback?: ResultCallback, toJSON?: boolean): Promise<Yukari | ObjStatic | null> {
         const self = this;
 
-        let id = _id;
+        let id: ObjStatic;
         if (this.model.primaryKeys.length === 1 && typeof _id !== "object") {
             id = {};
             // 使用 class 属性名 / Use class property name
             const pkFieldName = this.model.primaryKeys[0].name;
             const pkPropertyKey = this.model.fieldNameToProperty[pkFieldName] || pkFieldName;
             id[pkPropertyKey] = _id;
+        } else {
+            id = _id as ObjStatic;
         }
 
-        if (typeof id !== "object") {
+        if (typeof id !== "object" || id === null) {
             return new Promise((resolve, reject) => {
                 process.nextTick(function () {
                     const err = new Error("you should pass a valid IDs object");
@@ -579,12 +599,12 @@ export class ToshihikoQuery {
             // 缓存使用字段名 / Cache uses field names
             const cacheId = translateConditionKeys(this.model, id);
             return new Promise((resolve, reject) => {
-                this.cache.getData(this.toshihiko.database, this.model.name, cacheId, function (err: any, data: any) {
+                (this.cache as CacheInstance).getData(this.toshihiko.database, this.model.name, cacheId, function (err: IfError, data: ObjStatic[] | undefined) {
                     if (err) data = [];
 
-                    if (data.length !== 0) {
+                    if ((data as ObjStatic[]).length !== 0) {
                         const yukari = new Yukari(self.model, "query");
-                        yukari.fillRowFromSource(data[0], true);
+                        yukari.fillRowFromSource((data as ObjStatic[])[0], true);
                         const result = toJSON ? yukari.toJSON() : yukari;
                         if (callback) callback(undefined, result);
                         resolve(result);
@@ -606,7 +626,7 @@ export class ToshihikoQuery {
      * @param toJSON 是否转为 JSON / Whether to convert to JSON
      * @returns Promise 查询结果 / Promise find result
      */
-    findOne(callback?: ResultCallback, toJSON?: boolean): Promise<any> {
+    findOne(callback?: ResultCallback, toJSON?: boolean): Promise<Yukari | ObjStatic | null> {
         return this.find(callback, toJSON, { single: true });
     }
 
@@ -616,7 +636,7 @@ export class ToshihikoQuery {
      * @param callback 回调函数 / Callback function
      * @returns Promise 更新结果 / Promise update result
      */
-    update(data: ObjStatic, callback?: ResultCallback): Promise<any> {
+    update(data: ObjStatic, callback?: ResultCallback): Promise<unknown> {
         if (undefined === callback) callback = function () {};
         this._updateData = data;
 
@@ -630,7 +650,7 @@ export class ToshihikoQuery {
      * @param callback 回调函数 / Callback function
      * @returns Promise 删除结果 / Promise delete result
      */
-    delete(callback?: ResultCallback): Promise<any> {
+    delete(callback?: ResultCallback): Promise<unknown> {
         if (undefined === callback) callback = function () {};
 
         const promisifiedCallback = promisify(callback);
@@ -643,7 +663,7 @@ export class ToshihikoQuery {
      * @param conn 连接对象 / Connection object
      * @returns this
      */
-    conn(conn: any): ToshihikoQuery {
+    conn(conn: DatabaseConnection): ToshihikoQuery {
         this._conn = conn;
         return this;
     }
@@ -653,13 +673,13 @@ export class ToshihikoQuery {
      * @param args SQL 语句和回调 / SQL statement and callback
      * @returns Promise 执行结果 / Promise execute result
      */
-    execute(...args: any[]): Promise<any> {
+    execute(...args: unknown[]): Promise<unknown> {
         let trueCallback: Function = function () {};
         let cbIdx: number | undefined;
 
         for (let i = 0; i < args.length; i++) {
             if (typeof args[i] === "function") {
-                trueCallback = args[i];
+                trueCallback = args[i] as Function;
                 cbIdx = i;
             }
         }

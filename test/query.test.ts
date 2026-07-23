@@ -176,7 +176,7 @@ describe("query", () => {
         const query = new ToshihikoQuery(model);
 
         it("set conn", () => {
-            query.conn(DUMMY_CONN);
+            query.conn(DUMMY_CONN as any);
             expect(query._conn).toEqual(DUMMY_CONN);
         });
     });
@@ -301,7 +301,7 @@ describe("query", () => {
                 toshihiko.adapter.find = find;
                 return callback(undefined, options.single ? { key1: "13" } : [{ key1: "13" }]);
             };
-            const result = await query.find(undefined, undefined, { single: true });
+            const result = await query.find(undefined, undefined, { single: true }) as Yukari;
             expect(result).toBeInstanceOf(Yukari);
             expect(result.key1).toEqual("13");
         });

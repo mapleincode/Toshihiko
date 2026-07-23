@@ -49,7 +49,7 @@ const FieldType = {
      * @param b 第二个值 / Second value
      * @returns 是否相等 / Whether equal
      */
-    $equal(a: any, b: any): boolean {
+    $equal(a: unknown, b: unknown): boolean {
         return a === b;
     },
 };

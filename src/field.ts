@@ -26,7 +26,7 @@ export class ToshihikoField {
     /** 数据库列名 / Database column name */
     public readonly column: string;
     /** 字段类型 / Field type */
-    public readonly type: BaseType<any>;
+    public readonly type: BaseType<unknown>;
     /** 验证器数组 / Array of validators */
     public readonly validators: ValidatorFn[];
     /** 是否允许 NULL / Whether NULL is allowed */
@@ -36,9 +36,9 @@ export class ToshihikoField {
     /** 是否自动递增 / Whether it auto-increments */
     public readonly autoIncrement: boolean;
     /** 默认值 / Default value */
-    public readonly default: any;
+    public readonly default: unknown;
     /** 相等比较函数 / Equality comparison function */
-    public readonly equal: (a: any, b: any) => boolean;
+    public readonly equal: (a: unknown, b: unknown) => boolean;
 
     private readonly options: FieldOptions;
 
@@ -86,7 +86,7 @@ export class ToshihikoField {
     /**
      * 获取默认值 / Get default value
      */
-    get defaultValue(): any {
+    get defaultValue(): unknown {
         return this.default;
     }
 
@@ -102,7 +102,7 @@ export class ToshihikoField {
      * @param value JavaScript 值 / JavaScript value
      * @returns 数据库存储值 / Database storage value
      */
-    restore(value: any): any {
+    restore(value: unknown): unknown {
         return this.type.restore(value);
     }
 
@@ -111,7 +111,7 @@ export class ToshihikoField {
      * @param value 数据库值 / Database value
      * @returns JavaScript 值 / JavaScript value
      */
-    parse(value: any): any {
+    parse(value: unknown): unknown {
         return this.type.parse(value);
     }
 }

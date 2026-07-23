@@ -5,13 +5,13 @@
 import { BaseAdapter } from "../src/adapters/base";
 
 describe("adapters/base", () => {
-    const adapter = new BaseAdapter({}, {});
+    const adapter = new BaseAdapter({} as any, {});
 
     describe("create", () => {
         it("should create a base adapter", () => {
             const par = {};
             const options = { foo: "bar" };
-            const adapter = new BaseAdapter(par, options);
+            const adapter = new BaseAdapter(par as any, options);
 
             expect(adapter.parent).toEqual(par);
             expect(adapter.options).toEqual(options);

@@ -11,9 +11,13 @@ import { EventEmitter2 } from "eventemitter2";
 
 import { getParamNames, promisify } from "./util/common";
 import { ToshihikoModel } from "./model";
-import { ObjStatic, ToshihikoOptions, ModelOptions, CacheOptions, CacheInstance, PromisifiedCallback } from "./types";
+import { ObjStatic, ToshihikoOptions, ModelOptions, CacheOptions, CacheInstance, PromisifiedCallback, SchemaDefinition } from "./types";
 import { extractSchemaFromClass, getTableMetadata } from "./decorators";
 import { generateModels, scanModelClasses, InitModelOptions } from "./model_generator";
+import type { BaseAdapter } from "./adapters/base";
+
+/** 适配器构造函数类型 / Adapter constructor type */
+export type AdapterConstructor = new (parent: Toshihiko, options?: ToshihikoOptions) => BaseAdapter;
 
 /**
  * Toshihiko 主类 / Toshihiko main class
@@ -33,7 +37,7 @@ export class Toshihiko extends EventEmitter2 {
     /** 配置选项 / Configuration options */
     public options: ToshihikoOptions;
     /** 数据库适配器 / Database adapter */
-    public adapter: any;
+    public adapter: BaseAdapter;
     /** 缓存实例 / Cache instance */
     public cache: CacheInstance | null;
     /** 已注册的模型映射 / Registered models map */
@@ -44,17 +48,20 @@ export class Toshihiko extends EventEmitter2 {
      * @param Adapter 适配器类或名称 / Adapter class or name
      * @param options 配置选项 / Configuration options
      */
-    constructor(Adapter: any, options?: ToshihikoOptions) {
+    constructor(Adapter: AdapterConstructor | string, options?: ToshihikoOptions) {
         super();
 
         this.options = options || {};
         const opt = _.cloneDeep(this.options);
 
         // 创建适配器 / Create the adapter
+        let AdapterClass: AdapterConstructor;
         if (typeof Adapter === "string") {
-            Adapter = require(`./adapters/${Adapter}`).default;
+            AdapterClass = require(`./adapters/${Adapter}`).default;
+        } else {
+            AdapterClass = Adapter;
         }
-        this.adapter = new Adapter(this, options);
+        this.adapter = new AdapterClass(this, options);
 
         // 初始化缓存 / Initialize cache
         if (opt.cache) {
@@ -82,13 +89,13 @@ export class Toshihiko extends EventEmitter2 {
      * @param args SQL 语句和回调 / SQL statement and callback
      * @returns Promise 结果 / Promise result
      */
-    execute(...args: any[]): Promise<any> {
+    execute(...args: unknown[]): Promise<unknown> {
         let trueCallback: Function = function () {};
         let cbIdx: number | undefined;
 
         for (let i = 0; i < args.length; i++) {
             if (typeof args[i] === "function") {
-                trueCallback = args[i];
+                trueCallback = args[i] as Function;
                 cbIdx = i;
             }
         }
@@ -161,28 +168,38 @@ export class Toshihiko extends EventEmitter2 {
     /**
      * 定义模型 / Define a model
      *
-     * 必须传入带有 @Table 和 @Column 装饰器的 class
-     * Must pass a class decorated with @Table and @Column
-     *
-     * @param dataClass 装饰器类 / Decorated class
-     * @param options 模型选项 / Model options
-     * @returns 模型实例 / Model instance
+     * 支持两种调用方式 / Supports two calling conventions:
+     * 1. 传入带有 @Table 和 @Column 装饰器的 class
+     *    Pass a class decorated with @Table and @Column
+     * 2. 传入表名和 schema 定义数组（兼容旧版）
+     *    Pass table name and schema definition array (backward compatible)
      *
      * @example
      * ```typescript
-     * @Table("users")
-     * class User {
-     *     @Column({ type: Type.Integer, primaryKey: true, autoIncrement: true })
-     *     id!: number;
-     *
-     *     @Column({ type: Type.String })
-     *     name!: string;
-     * }
-     *
+     * // 新版 / New API
      * const model = toshihiko.define(User);
+     *
+     * // 旧版 / Legacy API
+     * const model = toshihiko.define("users", [
+     *     { name: "id", type: Type.Integer, primaryKey: true },
+     *     { name: "name", type: Type.String }
+     * ]);
      * ```
      */
-    define(dataClass: Function, options?: ModelOptions): ToshihikoModel {
+    define(dataClass: Function, options?: ModelOptions): ToshihikoModel;
+    define(name: string, schema: SchemaDefinition[], options?: ModelOptions): ToshihikoModel;
+    define(dataClassOrName: Function | string, schemaOrOptions?: SchemaDefinition[] | ModelOptions, options?: ModelOptions): ToshihikoModel {
+        // 旧版 API: define(name, schema, options?) / Legacy API
+        if (typeof dataClassOrName === "string") {
+            const name = dataClassOrName;
+            const schema = schemaOrOptions as SchemaDefinition[];
+            const model = new ToshihikoModel(name, this, schema, undefined, options);
+            this.models.set(name, model);
+            return model;
+        }
+
+        // 新版 API: define(dataClass, options?) / New API
+        const dataClass = dataClassOrName;
         const tableName = getTableMetadata(dataClass);
         if (!tableName) {
             throw new Error(
@@ -192,7 +209,7 @@ export class Toshihiko extends EventEmitter2 {
         }
 
         const schema = extractSchemaFromClass(dataClass);
-        const model = new ToshihikoModel(tableName, this, schema, dataClass, options);
+        const model = new ToshihikoModel(tableName, this, schema, dataClass, schemaOrOptions as ModelOptions);
 
         // 注册到 models 映射 / Register in models map
         this.models.set(tableName, model);

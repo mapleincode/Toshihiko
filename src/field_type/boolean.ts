@@ -7,29 +7,27 @@ import { BaseType } from "../types";
 const _Boolean: BaseType<boolean> = {
     name: "_Boolean",
     needQuotes: false,
-    defaultValue: 0 as any,
+    defaultValue: false,
 
     /**
      * Restore parsed value to database format
      */
-    restore(parsed: any): number {
-        return (parsed ^ 0) & 1;
+    restore(parsed: unknown): number {
+        return ((parsed as number) ^ 0) & 1;
     },
 
     /**
      * Parse original database value
      */
-    parse(orig: any): boolean {
+    parse(orig: unknown): boolean {
         return !!orig;
     },
 
     /**
      * Check equality
      */
-    equal(a: any, b: any): boolean {
-        a = !!a;
-        b = !!b;
-        return a === b;
+    equal(a: unknown, b: unknown): boolean {
+        return !!a === !!b;
     },
 };
 

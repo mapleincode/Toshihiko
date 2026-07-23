@@ -12,33 +12,36 @@ const Datetime: BaseType<Date> = {
     /**
      * Restore parsed value to database format
      */
-    restore(parsed: any): string {
-        return dayjs(parsed).format("YYYY-MM-DD HH:mm:ss");
+    restore(parsed: unknown): string {
+        return dayjs(parsed as dayjs.ConfigType).format("YYYY-MM-DD HH:mm:ss");
     },
 
     /**
      * Parse original database value
      */
-    parse(orig: any): Date {
-        return dayjs(orig).toDate();
+    parse(orig: unknown): Date {
+        return dayjs(orig as dayjs.ConfigType).toDate();
     },
 
     /**
      * Check equality
      */
-    equal(a: any, b: any): boolean {
-        return dayjs(a).valueOf() === dayjs(b).valueOf();
+    equal(a: unknown, b: unknown): boolean {
+        return dayjs(a as dayjs.ConfigType).valueOf() === dayjs(b as dayjs.ConfigType).valueOf();
     },
 
     /**
      * Convert to JSON
      */
-    toJSON(datetime: any): string | null {
+    toJSON(datetime: unknown): string | null {
         if (datetime === null) return null;
+        let date: Date;
         if (!(datetime instanceof Date)) {
-            datetime = dayjs(datetime).toDate();
+            date = dayjs(datetime as dayjs.ConfigType).toDate();
+        } else {
+            date = datetime;
         }
-        return dayjs(datetime).format("YYYY-MM-DDTHH:mm:ss.SSSZ");
+        return dayjs(date).format("YYYY-MM-DDTHH:mm:ss.SSSZ");
     },
 };
 

@@ -62,8 +62,8 @@ export function extend(_default: ObjStatic | undefined, options: ObjStatic): Obj
  * @returns Promise 化的回调函数 / Promisified callback function
  */
 export function promisify(callback?: Function): PromisifiedCallback {
-    let resolve!: (value: any) => void;
-    let reject!: (reason?: any) => void;
+    let resolve!: (value: unknown) => void;
+    let reject!: (reason?: unknown) => void;
 
     const q = new Promise(function (_resolve, _reject) {
         resolve = _resolve;
@@ -73,7 +73,7 @@ export function promisify(callback?: Function): PromisifiedCallback {
     // 兼容 0.9 版本 / Compatible with 0.9
     (q as any).$promise = q;
 
-    const newCallback = function (this: any, ...args: any[]) {
+    const newCallback = function (this: unknown, ...args: unknown[]) {
         if (typeof callback === "function") {
             callback.apply(null, args);
         }

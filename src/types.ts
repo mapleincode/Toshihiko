@@ -5,10 +5,13 @@
  * Type definitions / 类型定义
  */
 
-import { PoolOptions } from "mysql2";
+import { PoolOptions, PoolConnection } from "mysql2";
 
-/** 通用对象类型 / Generic object type */
-export type ObjStatic = { [key: string]: any };
+/** 数据库连接类型 / Database connection type */
+export type DatabaseConnection = PoolConnection | null;
+
+/** 通用对象类型（用于动态行数据等）/ Generic object type (for dynamic row data, etc.) */
+export type ObjStatic = Record<string, any>;
 
 /** 错误类型 / Error type */
 export type IfError = Error | undefined;
@@ -17,7 +20,7 @@ export type IfError = Error | undefined;
 export type OnlyErrorCallback = (err?: IfError) => void;
 
 /** 结果回调 / Result callback */
-export type ResultCallback = (err: IfError, result?: any, extra?: any) => void;
+export type ResultCallback = (err: IfError, result?: unknown, extra?: unknown) => void;
 
 /**
  * 基础字段类型接口 / Base field type interface
@@ -32,14 +35,14 @@ export interface BaseType<T> {
     defaultValue?: T;
 
     /** 将解析后的值还原为数据库存储格式 / Restore parsed value to database storage format */
-    restore(parsed: any): any;
+    restore(parsed: unknown): unknown;
     /** 将数据库值解析为 JavaScript 类型 / Parse database value to JavaScript type */
-    parse(orig: any): T;
+    parse(orig: unknown): T;
 
     /** 比较两个值是否相等 / Compare two values for equality */
-    equal?: (a: any, b: any) => boolean;
+    equal?: (a: unknown, b: unknown) => boolean;
     /** 转换为 JSON 格式 / Convert to JSON format */
-    toJSON?: (a: T) => any;
+    toJSON?: (a: unknown) => string | number | boolean | null;
 }
 
 /**
@@ -51,7 +54,7 @@ export interface FieldOptions {
     /** 数据库列名（默认与 name 相同）/ Database column name (defaults to name) */
     column?: string;
     /** 字段类型 / Field type */
-    type?: BaseType<any>;
+    type?: BaseType<unknown>;
     /** 是否为主键 / Whether it's a primary key */
     primaryKey?: boolean;
     /** 是否自动递增 / Whether it auto-increments */
@@ -59,13 +62,13 @@ export interface FieldOptions {
     /** 是否允许 NULL / Whether NULL is allowed */
     allowNull?: boolean;
     /** 默认值 / Default value */
-    defaultValue?: any;
+    defaultValue?: unknown;
     /** 验证器 / Validators */
     validators?: ValidatorFn | ValidatorFn[];
 }
 
 /** 验证器函数类型 / Validator function type */
-export type ValidatorFn = (value: any, callback?: (err?: Error | string) => void) => string | void | undefined;
+export type ValidatorFn = (value: unknown, callback?: (err?: Error | string) => void) => string | void | undefined;
 
 /** Schema 定义（继承字段选项）/ Schema definition (extends field options) */
 export interface SchemaDefinition extends FieldOptions {}
@@ -76,7 +79,6 @@ export interface SchemaDefinition extends FieldOptions {}
 export interface ModelOptions {
     /** 缓存配置 / Cache configuration */
     cache?: CacheOptions | CacheInstance | null;
-    [key: string]: any;
 }
 
 /**
@@ -84,12 +86,13 @@ export interface ModelOptions {
  */
 export interface CacheOptions {
     /** 缓存模块 / Cache module */
-    module?: any;
+    module?: { create: (...args: unknown[]) => CacheInstance };
     /** 模块路径 / Module path */
     path?: string;
     /** 缓存名称 / Cache name */
     name?: string;
-    [key: string]: any;
+    /** 其他传递给缓存模块 create 函数的参数 / Additional params passed to cache module's create function */
+    [key: string]: unknown;
 }
 
 /**
@@ -97,13 +100,13 @@ export interface CacheOptions {
  */
 export interface CacheInstance {
     /** 获取缓存数据 / Get cached data */
-    getData(database: string, table: string, keys: any, callback: (err: IfError, data?: any[]) => void): void;
+    getData(database: string, table: string, keys: ObjStatic, callback: (err: IfError, data?: ObjStatic[]) => void): void;
     /** 设置缓存数据 / Set cached data */
-    setData(database: string, table: string, key: any, data: any, callback: (err?: IfError) => void): void;
+    setData(database: string, table: string, key: ObjStatic, data: ObjStatic, callback: (err?: IfError) => void): void;
     /** 删除单个缓存 / Delete single cache entry */
-    deleteData(database: string, table: string, key: any, callback: (err?: IfError) => void): void;
+    deleteData(database: string, table: string, key: ObjStatic, callback: (err?: IfError) => void): void;
     /** 批量删除缓存 / Delete multiple cache entries */
-    deleteKeys(database: string, table: string, keys: any[], callback: (err?: IfError) => void): void;
+    deleteKeys(database: string, table: string, keys: ObjStatic[], callback: (err?: IfError) => void): void;
 }
 
 /**
@@ -165,7 +168,7 @@ export interface QueryOptions {
     /** 强制索引 / Force index */
     index?: string;
     /** 数据库连接 / Database connection */
-    conn?: any;
+    conn?: DatabaseConnection;
     /** 是否单条 / Whether single */
     single?: boolean;
     /** 是否跳过缓存 / Whether no cache */
@@ -177,11 +180,14 @@ export interface QueryOptions {
 /**
  * Promise 化回调接口 / Promisified callback interface
  */
-export interface PromisifiedCallback extends Function {
+export interface PromisifiedCallback<T = unknown> {
+    /** 调用签名 / Call signature */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (...args: any[]): void;
     /** 关联的 Promise / Associated promise */
-    promise: Promise<any>;
+    promise: Promise<T>;
     /** 兼容 0.9 版本 / Compatible with 0.9 */
-    $promise?: Promise<any>;
+    $promise?: Promise<T>;
 }
 
 /**
@@ -189,7 +195,14 @@ export interface PromisifiedCallback extends Function {
  */
 export interface AdapterData {
     /** 字段对象 / Field object */
-    field: any;
+    field: import("./field").ToshihikoField;
     /** 字段值 / Field value */
-    value: any;
+    value: unknown;
 }
+
+/**
+ * Where 条件类型（递归）/ Where condition type (recursive)
+ */
+export type WhereCondition = {
+    [key: string]: unknown;
+};
