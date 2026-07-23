@@ -13,6 +13,7 @@ import { promisify } from "./util/common";
 import { ToshihikoField } from "./field";
 import { ToshihikoQuery } from "./query";
 import { Yukari } from "./yukari";
+import { getColumnsMetadata } from "./decorators";
 import { ObjStatic, SchemaDefinition, ModelOptions, ResultCallback, FindOptions, PromisifiedCallback } from "./types";
 
 const debug = createDebug("toshihiko:model");
@@ -47,8 +48,8 @@ export class ToshihikoModel extends EventEmitter2 {
     /** 缓存实例 / Cache instance */
     public readonly cache: any;
 
-    /** 关联的数据类（通过装饰器定义时）/ Associated data class (when defined via decorators) */
-    public $dataClass: Function | null = null;
+    /** 关联的数据类（必选）/ Associated data class (required) */
+    public $dataClass: Function;
 
     /** 字段名到列名的映射 / Field name to column name mapping */
     public readonly nameToColumn: ObjStatic = {};
@@ -58,6 +59,12 @@ export class ToshihikoModel extends EventEmitter2 {
     public readonly fieldColumnsMap: ObjStatic = {};
     /** 字段名到字段对象的映射 / Field name to field object mapping */
     public readonly fieldNamesMap: ObjStatic = {};
+    /** class 属性名到字段对象的映射 / Class property name to field object mapping */
+    public readonly propertyNamesMap: ObjStatic = {};
+    /** class 属性名到字段名的映射 / Class property name to field name mapping */
+    public readonly propertyToFieldName: ObjStatic = {};
+    /** 字段名到 class 属性名的映射 / Field name to class property name mapping */
+    public readonly fieldNameToProperty: ObjStatic = {};
 
     /** 兼容 0.x 版本 / Compatibility with 0.x */
     public readonly _fieldsKeyMap: ObjStatic;
@@ -67,14 +74,16 @@ export class ToshihikoModel extends EventEmitter2 {
      * @param collectionName 表名 / Table name
      * @param toshihiko Toshihiko 实例 / Toshihiko instance
      * @param schema 字段定义数组 / Array of field definitions
+     * @param dataClass 关联的数据类 / Associated data class
      * @param options 模型选项 / Model options
      */
-    constructor(collectionName: string, toshihiko: any, schema: SchemaDefinition[], options?: ModelOptions) {
+    constructor(collectionName: string, toshihiko: any, schema: SchemaDefinition[], dataClass: Function, options?: ModelOptions) {
         super();
 
         this.name = collectionName;
         this.parent = toshihiko;
         this.originalSchema = schema;
+        this.$dataClass = dataClass;
         this.options = options || {};
 
         // 初始化字段 / Initialize fields
@@ -109,6 +118,18 @@ export class ToshihikoModel extends EventEmitter2 {
             this.columnToName[field.column] = field.name;
             this.fieldColumnsMap[field.column] = field;
             this.fieldNamesMap[field.name] = field;
+        });
+
+        // 构建 class 属性名映射 / Build class property name maps
+        const columns = getColumnsMetadata(dataClass);
+        columns.forEach((col) => {
+            const fieldName = col.options.name || col.propertyKey;
+            const field = this.fieldNamesMap[fieldName];
+            if (field) {
+                this.propertyNamesMap[col.propertyKey] = field;
+                this.propertyToFieldName[col.propertyKey] = fieldName;
+                this.fieldNameToProperty[fieldName] = col.propertyKey;
+            }
         });
 
         // 兼容 0.x 版本 / Compatibility with 0.x

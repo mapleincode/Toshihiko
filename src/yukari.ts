@@ -56,8 +56,8 @@ export class Yukari {
     public $fromCache: boolean;
     /** 数据库适配器 / Database adapter */
     public $adapter: any;
-    /** 关联的数据类 / Associated data class */
-    public $dataClass: Function | null;
+    /** 关联的数据类（必选）/ Associated data class (required) */
+    public $dataClass: Function;
 
     /** 兼容别名：_initRow / Compatibility alias: _initRow */
     public _initRow: (row: ObjStatic, rowInOrigName?: boolean) => void;
@@ -82,7 +82,7 @@ export class Yukari {
         this.$cache = model.cache;
         this.$fromCache = false;
         this.$adapter = model.parent.adapter;
-        this.$dataClass = model.$dataClass || null;
+        this.$dataClass = model.$dataClass;
 
         // 设置兼容别名 / Set compatibility aliases
         this._initRow = this.fillRowFromSource.bind(this);
@@ -475,32 +475,27 @@ export class Yukari {
     /**
      * 获取类型化的数据对象 / Get typed data object
      *
-     * 如果模型通过装饰器类定义，返回该类的实例；否则返回普通对象
-     * If the model was defined via a decorated class, returns an instance of that class; otherwise returns a plain object
+     * 返回模型关联 class 的实例，自动将 Yukari 数据填充到 class 对象中
+     * Returns an instance of the model's associated class, automatically filling Yukari data into the class object
      *
      * @returns 类型化的数据对象 / Typed data object
      *
      * @example
      * ```typescript
      * const yukari = await model.where({ id: 1 }).findOne();
-     * const user: User = yukari.getData();
+     * const user = yukari.getData();
      * console.log(user.name); // 类型安全 / Type-safe
      * ```
      */
     getData<T = any>(): T {
         const jsonData = this.toJSON();
-
-        if (this.$dataClass) {
-            const instance = new (this.$dataClass as any)();
-            for (const key in jsonData) {
-                if (Object.prototype.hasOwnProperty.call(jsonData, key)) {
-                    instance[key] = jsonData[key];
-                }
+        const instance = new (this.$dataClass as any)();
+        for (const key in jsonData) {
+            if (Object.prototype.hasOwnProperty.call(jsonData, key)) {
+                instance[key] = jsonData[key];
             }
-            return instance as T;
         }
-
-        return jsonData as T;
+        return instance as T;
     }
 
     /**

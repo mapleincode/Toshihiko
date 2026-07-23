@@ -12,6 +12,275 @@ import { promisify } from "./util/common";
 import { Yukari } from "./yukari";
 import { ObjStatic, ResultCallback, FindOptions, PromisifiedCallback } from "./types";
 
+/** 支持的字段级操作符 / Supported field-level operators */
+const FIELD_OPERATORS = new Set([
+    "$eq", "===", "$neq", "!==",
+    "$lt", "<", "$gt", ">",
+    "$lte", "<=", "$gte", ">=",
+    "$like", "$in", "$between",
+    "$and", "$or",
+]);
+
+/**
+ * 校验单个值是否符合字段类型 / Validate whether a single value matches the field type
+ * @param field 字段对象 / Field object
+ * @param value 待校验的值 / Value to validate
+ * @param fieldName 字段名（用于报错）/ Field name (for error message)
+ * @param operator 操作符（用于报错）/ Operator (for error message)
+ */
+function validateFieldValue(field: any, value: any, fieldName: string, operator?: string): void {
+    // null 仅在 allowNull 时允许 / null is only allowed when allowNull is true
+    if (value === null) {
+        if (!field.allowNull) {
+            throw new Error(
+                `Field "${fieldName}" does not allow null value` +
+                (operator ? ` in operator "${operator}"` : "") + "."
+            );
+        }
+        return;
+    }
+
+    const typeName: string = field.type.name;
+
+    switch (typeName) {
+        case "Integer":
+        case "Float": {
+            if (typeof value !== "number" || Number.isNaN(value)) {
+                throw new Error(
+                    `Field "${fieldName}" expects type "number" (${typeName})` +
+                    (operator ? ` in operator "${operator}"` : "") +
+                    `, but got ${typeof value === "number" ? "NaN" : `${typeof value} (${JSON.stringify(value)})`}.`
+                );
+            }
+            if (typeName === "Integer" && !Number.isInteger(value)) {
+                throw new Error(
+                    `Field "${fieldName}" expects an integer` +
+                    (operator ? ` in operator "${operator}"` : "") +
+                    `, but got float ${value}.`
+                );
+            }
+            break;
+        }
+        case "String":
+        case "_String": {
+            if (typeof value !== "string") {
+                throw new Error(
+                    `Field "${fieldName}" expects type "string"` +
+                    (operator ? ` in operator "${operator}"` : "") +
+                    `, but got ${typeof value} (${JSON.stringify(value)}).`
+                );
+            }
+            break;
+        }
+        case "_Boolean": {
+            if (typeof value !== "boolean" && value !== 0 && value !== 1) {
+                throw new Error(
+                    `Field "${fieldName}" expects type "boolean" (or 0/1)` +
+                    (operator ? ` in operator "${operator}"` : "") +
+                    `, but got ${typeof value} (${JSON.stringify(value)}).`
+                );
+            }
+            break;
+        }
+        case "Datetime": {
+            if (!(value instanceof Date) && typeof value !== "string" && typeof value !== "number") {
+                throw new Error(
+                    `Field "${fieldName}" expects type "Date", "string" or "number"` +
+                    (operator ? ` in operator "${operator}"` : "") +
+                    `, but got ${typeof value} (${JSON.stringify(value)}).`
+                );
+            }
+            break;
+        }
+        // Json 和其他类型不做严格校验 / Json and other types are not strictly validated
+        default:
+            break;
+    }
+}
+
+/**
+ * 校验字段级条件 / Validate field-level condition
+ * @param model 模型实例 / Model instance
+ * @param propertyKey class 属性名 / Class property name
+ * @param condition 条件值 / Condition value
+ */
+function validateFieldCondition(model: any, propertyKey: string, condition: any): void {
+    const field = model.propertyNamesMap[propertyKey];
+    if (!field) {
+        const validKeys = Object.keys(model.propertyNamesMap).join(", ");
+        throw new Error(
+            `Unknown property "${propertyKey}" in where condition of model "${model.name}". ` +
+            `Valid class properties: ${validKeys}.`
+        );
+    }
+
+    // 直接值：{ name: "Alice" } / Direct value: { name: "Alice" }
+    if (condition === null || typeof condition !== "object" || condition instanceof Date) {
+        validateFieldValue(field, condition, propertyKey);
+        return;
+    }
+
+    // 数组形式（不应该出现在字段级）/ Array form (should not appear at field level directly)
+    if (Array.isArray(condition)) {
+        for (const item of condition) {
+            validateFieldCondition(model, propertyKey, item);
+        }
+        return;
+    }
+
+    // 操作符对象：{ age: { $gt: 18 } } / Operator object: { age: { $gt: 18 } }
+    for (const op of Object.keys(condition)) {
+        const opLower = op.toLowerCase();
+
+        if (!FIELD_OPERATORS.has(opLower)) {
+            throw new Error(
+                `Unknown operator "${op}" for property "${propertyKey}" in model "${model.name}". ` +
+                `Supported operators: ${[...FIELD_OPERATORS].join(", ")}.`
+            );
+        }
+
+        const opValue = condition[op];
+
+        switch (opLower) {
+            case "$and":
+            case "$or": {
+                // 字段级 $and/$or：{ age: { $and: [{ $gt: 1 }, { $lt: 10 }] } }
+                // Field-level $and/$or
+                const items = Array.isArray(opValue) ? opValue : [opValue];
+                for (const item of items) {
+                    validateFieldCondition(model, propertyKey, item);
+                }
+                break;
+            }
+            case "$in": {
+                if (!Array.isArray(opValue)) {
+                    throw new Error(
+                        `Operator "$in" for property "${propertyKey}" expects an array, but got ${typeof opValue}.`
+                    );
+                }
+                for (const item of opValue) {
+                    validateFieldValue(field, item, propertyKey, "$in");
+                }
+                break;
+            }
+            case "$between": {
+                if (!Array.isArray(opValue) || opValue.length !== 2) {
+                    throw new Error(
+                        `Operator "$between" for property "${propertyKey}" expects an array of 2 elements, ` +
+                        `but got ${Array.isArray(opValue) ? `array of ${opValue.length}` : typeof opValue}.`
+                    );
+                }
+                validateFieldValue(field, opValue[0], propertyKey, "$between");
+                validateFieldValue(field, opValue[1], propertyKey, "$between");
+                break;
+            }
+            default: {
+                // $eq, $neq, $lt, $gt, $lte, $gte, $like 等
+                // $eq, $neq, $lt, $gt, $lte, $gte, $like, etc.
+                if (Array.isArray(opValue)) {
+                    for (const item of opValue) {
+                        validateFieldValue(field, item, propertyKey, op);
+                    }
+                } else {
+                    validateFieldValue(field, opValue, propertyKey, op);
+                }
+                break;
+            }
+        }
+    }
+}
+
+/**
+ * 校验 where 条件对象 / Validate where condition object
+ * @param model 模型实例 / Model instance
+ * @param condition 条件对象 / Condition object
+ */
+function validateWhereCondition(model: any, condition: any): void {
+    if (Array.isArray(condition)) {
+        // 数组形式：[{ ... }, { ... }] 表示 AND
+        // Array form: [{ ... }, { ... }] means AND
+        for (const item of condition) {
+            validateWhereCondition(model, item);
+        }
+        return;
+    }
+
+    if (typeof condition !== "object" || condition === null) {
+        throw new Error(`Where condition expected to be an object or array, but got ${typeof condition}.`);
+    }
+
+    for (const key of Object.keys(condition)) {
+        const value = condition[key];
+
+        switch (key) {
+            case "$and":
+            case "$or": {
+                // 顶层逻辑操作符 / Top-level logical operators
+                if (Array.isArray(value)) {
+                    for (const item of value) {
+                        validateWhereCondition(model, item);
+                    }
+                } else if (typeof value === "object" && value !== null) {
+                    validateWhereCondition(model, value);
+                } else {
+                    throw new Error(
+                        `Operator "${key}" expects an array or object, but got ${typeof value}.`
+                    );
+                }
+                break;
+            }
+            default: {
+                // 字段条件（使用 class 属性名）/ Field condition (using class property name)
+                validateFieldCondition(model, key, value);
+                break;
+            }
+        }
+    }
+}
+
+/**
+ * 将 where 条件中的 class 属性名翻译为字段名
+ * Translate class property names in where condition to field names
+ * @param model 模型实例 / Model instance
+ * @param condition 条件对象 / Condition object
+ * @returns 翻译后的条件对象 / Translated condition object
+ */
+function translateConditionKeys(model: any, condition: any): any {
+    if (Array.isArray(condition)) {
+        return condition.map((item) => translateConditionKeys(model, item));
+    }
+
+    if (typeof condition !== "object" || condition === null) {
+        return condition;
+    }
+
+    const result: any = {};
+    for (const key of Object.keys(condition)) {
+        const value = condition[key];
+
+        switch (key) {
+            case "$and":
+            case "$or": {
+                if (Array.isArray(value)) {
+                    result[key] = value.map((item: any) => translateConditionKeys(model, item));
+                } else if (typeof value === "object" && value !== null) {
+                    result[key] = translateConditionKeys(model, value);
+                } else {
+                    result[key] = value;
+                }
+                break;
+            }
+            default: {
+                // 将 class 属性名翻译为字段名 / Translate class property name to field name
+                const fieldName = model.propertyToFieldName[key] || key;
+                result[fieldName] = value;
+                break;
+            }
+        }
+    }
+    return result;
+}
+
 /**
  * 查询类 / Query class
  * 
@@ -89,7 +358,13 @@ export class ToshihikoQuery {
 
     /**
      * 设置查询条件 / Set where condition
-     * @param condition 条件对象 / Condition object
+     *
+     * 参数 key 必须为 class 的属性名，值必须符合对应字段类型
+     * 包括 $and/$or 内的嵌套条件也会被校验
+     * Condition keys must be class property names, values must match field types
+     * Including nested conditions in $and/$or
+     *
+     * @param condition 条件对象（key 为 class 属性名）/ Condition object (keys are class property names)
      * @returns this
      */
     where(condition: ObjStatic): ToshihikoQuery {
@@ -97,7 +372,11 @@ export class ToshihikoQuery {
             throw new Error(`query condition expected to be an object but got ${typeof condition} ${condition}.`);
         }
 
-        this._where = condition;
+        // 校验条件合法性（使用 class 属性名）/ Validate condition (using class property names)
+        validateWhereCondition(this.model, condition);
+
+        // 将 class 属性名翻译为字段名供适配器使用 / Translate property names to field names for adapter
+        this._where = translateConditionKeys(this.model, condition);
         return this;
     }
 
@@ -280,7 +559,10 @@ export class ToshihikoQuery {
         let id = _id;
         if (this.model.primaryKeys.length === 1 && typeof _id !== "object") {
             id = {};
-            id[this.model.primaryKeys[0].name] = _id;
+            // 使用 class 属性名 / Use class property name
+            const pkFieldName = this.model.primaryKeys[0].name;
+            const pkPropertyKey = this.model.fieldNameToProperty[pkFieldName] || pkFieldName;
+            id[pkPropertyKey] = _id;
         }
 
         if (typeof id !== "object") {
@@ -294,8 +576,10 @@ export class ToshihikoQuery {
         }
 
         if (this.cache) {
+            // 缓存使用字段名 / Cache uses field names
+            const cacheId = translateConditionKeys(this.model, id);
             return new Promise((resolve, reject) => {
-                this.cache.getData(this.toshihiko.database, this.model.name, id, function (err: any, data: any) {
+                this.cache.getData(this.toshihiko.database, this.model.name, cacheId, function (err: any, data: any) {
                     if (err) data = [];
 
                     if (data.length !== 0) {

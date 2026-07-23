@@ -11,7 +11,7 @@ import { EventEmitter2 } from "eventemitter2";
 
 import { getParamNames, promisify } from "./util/common";
 import { ToshihikoModel } from "./model";
-import { ObjStatic, ToshihikoOptions, SchemaDefinition, ModelOptions, CacheOptions, CacheInstance, ResultCallback, PromisifiedCallback } from "./types";
+import { ObjStatic, ToshihikoOptions, ModelOptions, CacheOptions, CacheInstance, PromisifiedCallback } from "./types";
 import { extractSchemaFromClass, getTableMetadata } from "./decorators";
 import { generateModels, scanModelClasses, InitModelOptions } from "./model_generator";
 
@@ -19,14 +19,14 @@ import { generateModels, scanModelClasses, InitModelOptions } from "./model_gene
  * Toshihiko 主类 / Toshihiko main class
  * 
  * 用法示例 / Usage example:
- * ```javascript
+ * ```typescript
  * const toshihiko = new Toshihiko("mysql", {
  *     host: "localhost",
  *     username: "root",
  *     password: "",
  *     database: "test"
  * });
- * const model = toshihiko.define("users", [...]);
+ * const model = toshihiko.define(User);
  * ```
  */
 export class Toshihiko extends EventEmitter2 {
@@ -161,57 +161,41 @@ export class Toshihiko extends EventEmitter2 {
     /**
      * 定义模型 / Define a model
      *
-     * 支持两种方式 / Supports two ways:
-     * 1. define(tableName, schema[], options?) - 传统方式 / Traditional way
-     * 2. define(Class, options?) - 通过装饰器类 / Via decorated class
-     * 3. define(tableName, Class, options?) - 指定表名 + 类 / Explicit table name + class
+     * 必须传入带有 @Table 和 @Column 装饰器的 class
+     * Must pass a class decorated with @Table and @Column
      *
-     * @param collectionNameOrClass 表名或类 / Table name or class
-     * @param schemaOrClassOrOptions Schema 数组、类或选项 / Schema array, class, or options
+     * @param dataClass 装饰器类 / Decorated class
      * @param options 模型选项 / Model options
      * @returns 模型实例 / Model instance
+     *
+     * @example
+     * ```typescript
+     * @Table("users")
+     * class User {
+     *     @Column({ type: Type.Integer, primaryKey: true, autoIncrement: true })
+     *     id!: number;
+     *
+     *     @Column({ type: Type.String })
+     *     name!: string;
+     * }
+     *
+     * const model = toshihiko.define(User);
+     * ```
      */
-    define(collectionNameOrClass: string | Function, schemaOrClassOrOptions?: SchemaDefinition[] | Function | ModelOptions, options?: ModelOptions): ToshihikoModel {
-        let collectionName: string;
-        let schema: SchemaDefinition[];
-        let dataClass: Function | null = null;
-
-        // 情况 1: define(Class) 或 define(Class, options)
-        // Case 1: define(Class) or define(Class, options)
-        if (typeof collectionNameOrClass === "function") {
-            dataClass = collectionNameOrClass;
-            const tableName = getTableMetadata(dataClass);
-            if (!tableName) {
-                throw new Error(
-                    `Class "${dataClass.name}" has no @Table decorator. ` +
-                    `Either add @Table("tableName") to the class or use define("tableName", Class).`
-                );
-            }
-            collectionName = tableName;
-            schema = extractSchemaFromClass(dataClass);
-            options = (schemaOrClassOrOptions as ModelOptions) || undefined;
-        }
-        // 情况 2: define(tableName, Class) 或 define(tableName, Class, options)
-        // Case 2: define(tableName, Class) or define(tableName, Class, options)
-        else if (typeof schemaOrClassOrOptions === "function") {
-            collectionName = collectionNameOrClass;
-            dataClass = schemaOrClassOrOptions;
-            schema = extractSchemaFromClass(dataClass);
-        }
-        // 情况 3: define(tableName, schema[], options?) - 传统方式
-        // Case 3: define(tableName, schema[], options?) - Traditional way
-        else {
-            collectionName = collectionNameOrClass;
-            schema = schemaOrClassOrOptions as SchemaDefinition[];
+    define(dataClass: Function, options?: ModelOptions): ToshihikoModel {
+        const tableName = getTableMetadata(dataClass);
+        if (!tableName) {
+            throw new Error(
+                `Class "${dataClass.name}" has no @Table decorator. ` +
+                `Please add @Table("tableName") to the class.`
+            );
         }
 
-        const model = new ToshihikoModel(collectionName, this, schema, options);
-        if (dataClass) {
-            model.$dataClass = dataClass;
-        }
+        const schema = extractSchemaFromClass(dataClass);
+        const model = new ToshihikoModel(tableName, this, schema, dataClass, options);
 
         // 注册到 models 映射 / Register in models map
-        this.models.set(collectionName, model);
+        this.models.set(tableName, model);
 
         return model;
     }

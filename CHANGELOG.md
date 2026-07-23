@@ -17,14 +17,20 @@
 * **build:** 添加 TypeScript 编译配置，输出到 dist/ 目录
 * **test:** 使用 Jest + ts-jest 重写所有测试用例（9 个测试套件，171 个测试）
 * **decorators:** 新增 `@Table` 和 `@Column` 装饰器，支持通过 class 定义模型 ([src/decorators.ts](https://github.com/XadillaX/Toshihiko/blob/master/src/decorators.ts))
-* **define:** `define()` 方法支持传入装饰器类，自动生成 schema
+* **define:** `define()` 方法仅接受装饰器类，移除旧的 `define(tableName, schema[])` 方式
 * **yukari:** Yukari 新增 `getData<T>()` 方法，返回完整的 class 实例对象
+* **yukari:** `$dataClass` 改为必选，所有 Yukari 对象均包含关联 class 信息
+* **where-validation:** `where()` 条件新增运行时校验：key 必须为 class 属性名，值必须符合字段类型
+* **where-nested:** `$and`/`$or` 嵌套条件递归校验（包括字段级和顶层逻辑操作符）
+* **where-translate:** where 条件自动将 class 属性名翻译为字段名供适配器使用
+* **model-maps:** Model 新增 `propertyNamesMap`、`propertyToFieldName`、`fieldNameToProperty` 映射
 * **model-generator:** 新增模型生成器，支持从数据库自动生成所有表的 class 定义文件 ([src/model_generator.ts](https://github.com/XadillaX/Toshihiko/blob/master/src/model_generator.ts))
 * **initModel:** 新增 `initModel({ overwrite? })` 方法，从数据库读取表结构并生成 TypeScript 模型文件
 * **modelPath:** `ToshihikoOptions` 新增 `modelPath` 参数，实例化时自动扫描并加载路径下所有模型 class
 * **models:** Toshihiko 实例新增 `models` Map，统一管理已注册的模型
 * **options-type:** `ToshihikoOptions` 和 `AdapterOptions` 继承 mysql2 `PoolOptions`，提供完整的连接池参数类型提示
 * **comments:** 所有源文件添加中英文双语注释
+* **docs:** 新增 2.0 升级指南文档 ([docs/docs/upgrade-2.0.md](https://github.com/XadillaX/Toshihiko/blob/master/docs/docs/upgrade-2.0.md))
 
 
 ### Bug Fixes
