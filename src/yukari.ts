@@ -1,5 +1,9 @@
 /**
  * Toshihiko - Yukari (Record) class
+ * Toshihiko - Yukari（记录）类
+ * 
+ * 表示数据库中的一条记录，提供增删改查操作
+ * Represents a single record in the database, providing CRUD operations
  */
 
 import _ from "lodash";
@@ -9,27 +13,62 @@ import { promisify } from "./util/common";
 import FieldType from "./field_type";
 import { ObjStatic, OnlyErrorCallback, ResultCallback, AdapterData, PromisifiedCallback } from "./types";
 
+/** Yukari 来源类型 / Yukari source type */
 export type YukariSource = "new" | "query" | "delete";
 
+/**
+ * Yukari 记录类 / Yukari record class
+ * 
+ * 用法示例 / Usage example:
+ * ```javascript
+ * // 创建新记录 / Create new record
+ * const user = model.build({ name: "Alice", age: 25 });
+ * await user.insert();
+ * 
+ * // 更新记录 / Update record
+ * user.age = 26;
+ * await user.update();
+ * 
+ * // 删除记录 / Delete record
+ * await user.delete();
+ * ```
+ */
 export class Yukari {
     [key: string]: any;
 
+    /** 模型实例 / Model instance */
     public $model: any;
+    /** Toshihiko 实例 / Toshihiko instance */
     public $toshihiko: any;
+    /** Schema 字段数组 / Schema fields array */
     public $schema: any[];
+    /** 原始数据 / Original data */
     public $origData: ObjStatic;
+    /** 数据来源 / Data source */
     public $source: YukariSource;
+    /** 数据库名 / Database name */
     public $dbName: string;
+    /** 表名 / Table name */
     public $tableName: string;
+    /** 缓存实例 / Cache instance */
     public $cache: any;
+    /** 是否来自缓存 / Whether from cache */
     public $fromCache: boolean;
+    /** 数据库适配器 / Database adapter */
     public $adapter: any;
 
-    // Compatibility aliases
+    /** 兼容别名：_initRow / Compatibility alias: _initRow */
     public _initRow: (row: ObjStatic, rowInOrigName?: boolean) => void;
+    /** 兼容别名：_buildRow / Compatibility alias: _buildRow */
     public _buildRow: (row: ObjStatic, rowInOrigName?: boolean) => void;
+    /** 兼容别名：_fieldAt / Compatibility alias: _fieldAt */
     public _fieldAt: (name: string) => number;
 
+    /**
+     * 创建 Yukari 实例 / Create a Yukari instance
+     * @param model 模型实例 / Model instance
+     * @param source 数据来源 / Data source
+     */
     constructor(model: any, source: YukariSource) {
         this.$model = model;
         this.$toshihiko = model.parent;
@@ -42,14 +81,16 @@ export class Yukari {
         this.$fromCache = false;
         this.$adapter = model.parent.adapter;
 
-        // Compatibility aliases
+        // 设置兼容别名 / Set compatibility aliases
         this._initRow = this.fillRowFromSource.bind(this);
         this._buildRow = this.buildNewRow.bind(this);
         this._fieldAt = this.fieldIndex.bind(this);
     }
 
     /**
-     * Fill row from source
+     * 从数据源填充行数据 / Fill row from source
+     * @param row 行数据 / Row data
+     * @param rowInOrigName 是否使用原始列名 / Whether using original column names
      */
     fillRowFromSource(row: ObjStatic, rowInOrigName?: boolean): void {
         this.$origData = {};
@@ -81,7 +122,9 @@ export class Yukari {
     }
 
     /**
-     * Build a new row
+     * 构建新行数据 / Build a new row
+     * @param row 行数据 / Row data
+     * @param rowInOrigName 是否使用原始列名 / Whether using original column names
      */
     buildNewRow(row: ObjStatic, rowInOrigName?: boolean): void {
         this.$origData = {};
@@ -110,7 +153,9 @@ export class Yukari {
     }
 
     /**
-     * Get field's index
+     * 获取字段索引 / Get field's index
+     * @param name 字段名 / Field name
+     * @returns 字段索引，未找到返回 -1 / Field index, -1 if not found
      */
     fieldIndex(name: string): number {
         if (this.$source !== "new" && this.$origData[name]) {
@@ -126,7 +171,10 @@ export class Yukari {
     }
 
     /**
-     * Validate one column
+     * 验证单个字段 / Validate one column
+     * @param name 字段名 / Field name
+     * @param value 字段值 / Field value
+     * @param callback 回调函数 / Callback function
      */
     validateOne(name: string, value: any, callback: OnlyErrorCallback): void {
         const self = this;
@@ -174,7 +222,8 @@ export class Yukari {
     }
 
     /**
-     * Validate all columns
+     * 验证所有字段 / Validate all columns
+     * @param callback 回调函数 / Callback function
      */
     validateAll(callback: OnlyErrorCallback): void {
         const self = this;
@@ -193,7 +242,10 @@ export class Yukari {
     }
 
     /**
-     * Delete this object
+     * 删除此记录 / Delete this object
+     * @param conn 数据库连接（可选）/ Database connection (optional)
+     * @param callback 回调函数 / Callback function
+     * @returns Promise 删除结果 / Promise delete result
      */
     delete(conn?: any, callback?: ResultCallback): Promise<boolean> {
         if (typeof conn === "function") {
@@ -208,6 +260,7 @@ export class Yukari {
             return promisifiedCallback.promise;
         }
 
+        // 获取主键值 / Get primary key values
         let pk: ObjStatic;
         if (this.$model.primaryKeys.length) {
             pk = this.$model.primaryKeys.reduce((pks: ObjStatic, field: any) => {
@@ -235,7 +288,10 @@ export class Yukari {
     }
 
     /**
-     * Insert this object
+     * 插入此记录 / Insert this object
+     * @param conn 数据库连接（可选）/ Database connection (optional)
+     * @param callback 回调函数 / Callback function
+     * @returns Promise 插入结果 / Promise insert result
      */
     insert(conn?: any, callback?: ResultCallback): Promise<Yukari | null> {
         if (typeof conn === "function") {
@@ -275,7 +331,10 @@ export class Yukari {
     }
 
     /**
-     * Update this object
+     * 更新此记录 / Update this object
+     * @param conn 数据库连接（可选）/ Database connection (optional)
+     * @param callback 回调函数 / Callback function
+     * @returns Promise 更新结果 / Promise update result
      */
     update(conn?: any, callback?: ResultCallback): Promise<Yukari | null> {
         if (typeof conn === "function") {
@@ -292,6 +351,7 @@ export class Yukari {
 
         const model = this.$model;
         let data: AdapterData[] = [];
+        // 检测变更的字段 / Detect changed fields
         for (const key in this) {
             if (!Object.prototype.hasOwnProperty.call(this, key)) continue;
             if (key.length && key[0] === "$") continue;
@@ -315,9 +375,10 @@ export class Yukari {
             }
         }
 
-        // FIX: if no data changed, change all data
+        // 修复：如果没有数据变更，则更新所有数据 / FIX: if no data changed, change all data
         if (!_.size(data)) data = Yukari.extractAdapterData(model, this);
 
+        // 获取主键值 / Get primary key values
         let pk: ObjStatic;
         if (this.$model.primaryKeys.length) {
             pk = this.$model.primaryKeys.reduce((pks: ObjStatic, field: any) => {
@@ -356,7 +417,10 @@ export class Yukari {
     }
 
     /**
-     * Save this object
+     * 保存此记录（自动判断插入或更新）/ Save this object (auto-detect insert or update)
+     * @param conn 数据库连接（可选）/ Database connection (optional)
+     * @param callback 回调函数 / Callback function
+     * @returns Promise 保存结果 / Promise save result
      */
     save(conn?: any, callback?: ResultCallback): Promise<Yukari | null> {
         if (typeof conn === "function") {
@@ -372,7 +436,9 @@ export class Yukari {
     }
 
     /**
-     * Convert to JSON
+     * 转换为 JSON / Convert to JSON
+     * @param old 是否返回原始数据 / Whether to return original data
+     * @returns JSON 对象 / JSON object
      */
     toJSON(old?: boolean): ObjStatic {
         const result: ObjStatic = {};
@@ -404,7 +470,10 @@ export class Yukari {
     }
 
     /**
-     * Extract yukari data for adapter
+     * 提取 Yukari 数据供适配器使用 / Extract yukari data for adapter
+     * @param model 模型实例 / Model instance
+     * @param dataInYukari Yukari 数据 / Yukari data
+     * @returns 适配器数据数组 / Array of adapter data
      */
     static extractAdapterData(model: any, dataInYukari: any): AdapterData[] {
         return Object.keys(dataInYukari).reduce((data: AdapterData[], key) => {

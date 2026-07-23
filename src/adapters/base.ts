@@ -1,5 +1,9 @@
 /**
  * Toshihiko - Base Adapter
+ * Toshihiko - 基础适配器
+ * 
+ * 所有数据库适配器的基类，定义了适配器必须实现的接口
+ * Base class for all database adapters, defining the interface that adapters must implement
  */
 
 import createDebug from "debug";
@@ -10,10 +14,30 @@ import { ObjStatic, ResultCallback } from "../types";
 
 const debug = createDebug("toshihiko:adapter:base");
 
+/**
+ * 基础适配器类 / Base adapter class
+ * 
+ * 子类必须实现以下方法 / Subclasses must implement the following methods:
+ * - find: 查询记录 / Find records
+ * - count: 计数记录 / Count records
+ * - insert: 插入记录 / Insert record
+ * - update: 更新记录 / Update record
+ * - updateByQuery: 根据查询更新 / Update by query
+ * - deleteByQuery: 根据查询删除 / Delete by query
+ * - execute: 执行原始 SQL / Execute raw SQL
+ * - beginTransaction/commit/rollback: 事务支持 / Transaction support
+ */
 export class BaseAdapter extends EventEmitter2 {
+    /** 父级 Toshihiko 实例 / Parent Toshihiko instance */
     public readonly parent: any;
+    /** 适配器选项 / Adapter options */
     public options: ObjStatic;
 
+    /**
+     * 创建适配器 / Create an adapter
+     * @param parent Toshihiko 实例 / Toshihiko instance
+     * @param options 配置选项 / Configuration options
+     */
     constructor(parent: any, options?: ObjStatic) {
         super();
 
@@ -24,7 +48,10 @@ export class BaseAdapter extends EventEmitter2 {
     }
 
     /**
-     * Find records
+     * 查询记录 / Find records
+     * @param query 查询对象 / Query object
+     * @param callback 回调函数 / Callback function
+     * @param options 查询选项 / Find options
      */
     find(query: any, callback: ResultCallback, options?: ObjStatic): void {
         options = null as any;
@@ -34,7 +61,9 @@ export class BaseAdapter extends EventEmitter2 {
     }
 
     /**
-     * Count records
+     * 计数记录 / Count records
+     * @param query 查询对象 / Query object
+     * @param callback 回调函数 / Callback function
      */
     count(query: any, callback: ResultCallback): void {
         process.nextTick(function () {
@@ -43,7 +72,9 @@ export class BaseAdapter extends EventEmitter2 {
     }
 
     /**
-     * Update by query
+     * 根据查询更新 / Update by query
+     * @param query 查询对象 / Query object
+     * @param callback 回调函数 / Callback function
      */
     updateByQuery(query: any, callback: ResultCallback): void {
         process.nextTick(function () {
@@ -52,7 +83,9 @@ export class BaseAdapter extends EventEmitter2 {
     }
 
     /**
-     * Delete by query
+     * 根据查询删除 / Delete by query
+     * @param query 查询对象 / Query object
+     * @param callback 回调函数 / Callback function
      */
     deleteByQuery(query: any, callback: ResultCallback): void {
         process.nextTick(function () {
@@ -61,7 +94,11 @@ export class BaseAdapter extends EventEmitter2 {
     }
 
     /**
-     * Insert record
+     * 插入记录 / Insert record
+     * @param model 模型实例 / Model instance
+     * @param conn 数据库连接 / Database connection
+     * @param data 插入数据 / Insert data
+     * @param callback 回调函数 / Callback function
      */
     insert(model: any, conn: any, data: any[], callback: ResultCallback): void {
         process.nextTick(function () {
@@ -70,7 +107,12 @@ export class BaseAdapter extends EventEmitter2 {
     }
 
     /**
-     * Update record
+     * 更新记录 / Update record
+     * @param model 模型实例 / Model instance
+     * @param conn 数据库连接 / Database connection
+     * @param pk 主键值 / Primary key values
+     * @param data 更新数据 / Update data
+     * @param callback 回调函数 / Callback function
      */
     update(model: any, conn: any, pk: ObjStatic, data: any[], callback: ResultCallback): void {
         process.nextTick(function () {
@@ -79,7 +121,8 @@ export class BaseAdapter extends EventEmitter2 {
     }
 
     /**
-     * Execute SQL
+     * 执行原始 SQL / Execute SQL
+     * @param args SQL 语句和回调 / SQL statement and callback
      */
     execute(...args: any[]): void {
         const callback = args[args.length - 1];
@@ -89,14 +132,16 @@ export class BaseAdapter extends EventEmitter2 {
     }
 
     /**
-     * Get database name
+     * 获取数据库名称 / Get database name
+     * @returns 数据库名 / Database name
      */
     getDBName(): string {
         return "";
     }
 
     /**
-     * Begin transaction
+     * 开始事务 / Begin transaction
+     * @param callback 回调函数 / Callback function
      */
     beginTransaction(callback: ResultCallback): void {
         process.nextTick(function () {
@@ -105,7 +150,9 @@ export class BaseAdapter extends EventEmitter2 {
     }
 
     /**
-     * Commit transaction
+     * 提交事务 / Commit transaction
+     * @param conn 连接对象 / Connection object
+     * @param callback 回调函数 / Callback function
      */
     commit(conn: any, callback: ResultCallback): void {
         process.nextTick(function () {
@@ -114,7 +161,9 @@ export class BaseAdapter extends EventEmitter2 {
     }
 
     /**
-     * Rollback transaction
+     * 回滚事务 / Rollback transaction
+     * @param conn 连接对象 / Connection object
+     * @param callback 回调函数 / Callback function
      */
     rollback(conn: any, callback: ResultCallback): void {
         process.nextTick(function () {

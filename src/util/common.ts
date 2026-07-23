@@ -1,5 +1,9 @@
 /**
  * Toshihiko - Common utilities
+ * Toshihiko - 通用工具函数
+ * 
+ * 提供参数解析、对象扩展、Promise 化等工具函数
+ * Provides utilities for parameter parsing, object extension, promisification, etc.
  */
 
 import _ from "lodash";
@@ -8,11 +12,15 @@ import { ObjStatic, PromisifiedCallback } from "../types";
 
 const debug = createDebug("toshihiko:common");
 
+/** 去除注释的正则 / Regex to strip comments */
 const STRIP_COMMENTS = /((\/\/.*$)|(\/\*[\s\S]*?\*\/))/mg;
+/** 匹配参数名的正则 / Regex to match argument names */
 const ARGUMENT_NAMES = /([^\s,]+)/g;
 
 /**
- * Get param names for a function
+ * 获取函数的参数名 / Get param names for a function
+ * @param func 目标函数 / Target function
+ * @returns 参数名数组 / Array of parameter names
  */
 export function getParamNames(func: Function): string[] {
     const fnStr = func.toString().replace(STRIP_COMMENTS, "");
@@ -22,7 +30,10 @@ export function getParamNames(func: Function): string[] {
 }
 
 /**
- * Extend object with defaults
+ * 使用默认值扩展对象 / Extend object with defaults
+ * @param _default 默认值对象 / Default values object
+ * @param options 用户选项 / User options
+ * @returns 合并后的对象 / Merged object
  */
 export function extend(_default: ObjStatic | undefined, options: ObjStatic): ObjStatic {
     _default = _default || {};
@@ -46,7 +57,9 @@ export function extend(_default: ObjStatic | undefined, options: ObjStatic): Obj
 }
 
 /**
- * Make a callback function promisify
+ * 将回调函数 Promise 化 / Make a callback function promisify
+ * @param callback 原始回调函数 / Original callback function
+ * @returns Promise 化的回调函数 / Promisified callback function
  */
 export function promisify(callback?: Function): PromisifiedCallback {
     let resolve!: (value: any) => void;
@@ -57,7 +70,7 @@ export function promisify(callback?: Function): PromisifiedCallback {
         reject = _reject;
     });
 
-    // let it be compatible with 0.9
+    // 兼容 0.9 版本 / Compatible with 0.9
     (q as any).$promise = q;
 
     const newCallback = function (this: any, ...args: any[]) {

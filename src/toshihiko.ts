@@ -1,5 +1,9 @@
 /**
  * Toshihiko - Main class
+ * Toshihiko - 主类
+ * 
+ * ORM 的核心入口，负责初始化适配器、缓存和定义模型
+ * Core entry point of the ORM, responsible for initializing adapters, cache, and defining models
  */
 
 import _ from "lodash";
@@ -9,23 +13,46 @@ import { getParamNames, promisify } from "./util/common";
 import { ToshihikoModel } from "./model";
 import { ObjStatic, ToshihikoOptions, SchemaDefinition, ModelOptions, CacheOptions, CacheInstance, ResultCallback, PromisifiedCallback } from "./types";
 
+/**
+ * Toshihiko 主类 / Toshihiko main class
+ * 
+ * 用法示例 / Usage example:
+ * ```javascript
+ * const toshihiko = new Toshihiko("mysql", {
+ *     host: "localhost",
+ *     username: "root",
+ *     password: "",
+ *     database: "test"
+ * });
+ * const model = toshihiko.define("users", [...]);
+ * ```
+ */
 export class Toshihiko extends EventEmitter2 {
+    /** 配置选项 / Configuration options */
     public options: ToshihikoOptions;
+    /** 数据库适配器 / Database adapter */
     public adapter: any;
+    /** 缓存实例 / Cache instance */
     public cache: CacheInstance | null;
 
+    /**
+     * 创建 Toshihiko 实例 / Create a Toshihiko instance
+     * @param Adapter 适配器类或名称 / Adapter class or name
+     * @param options 配置选项 / Configuration options
+     */
     constructor(Adapter: any, options?: ToshihikoOptions) {
         super();
 
         this.options = options || {};
         const opt = _.cloneDeep(this.options);
 
-        // Create the adapter
+        // 创建适配器 / Create the adapter
         if (typeof Adapter === "string") {
             Adapter = require(`./adapters/${Adapter}`).default;
         }
         this.adapter = new Adapter(this, options);
 
+        // 初始化缓存 / Initialize cache
         if (opt.cache) {
             this.cache = Toshihiko.createCache(opt.cache as CacheOptions);
         } else {
@@ -34,14 +61,16 @@ export class Toshihiko extends EventEmitter2 {
     }
 
     /**
-     * Get database name
+     * 获取数据库名称 / Get database name
      */
     get database(): string {
         return this.adapter.getDBName();
     }
 
     /**
-     * Do adapter's execute
+     * 执行原始 SQL / Execute raw SQL
+     * @param args SQL 语句和回调 / SQL statement and callback
+     * @returns Promise 结果 / Promise result
      */
     execute(...args: any[]): Promise<any> {
         let trueCallback: Function = function () {};
@@ -67,7 +96,11 @@ export class Toshihiko extends EventEmitter2 {
     }
 
     /**
-     * Define a model
+     * 定义模型 / Define a model
+     * @param collectionName 表名 / Table name
+     * @param schema 字段定义数组 / Array of field definitions
+     * @param options 模型选项 / Model options
+     * @returns 模型实例 / Model instance
      */
     define(collectionName: string, schema: SchemaDefinition[], options?: ModelOptions): ToshihikoModel {
         const model = new ToshihikoModel(collectionName, this, schema, options);
@@ -75,10 +108,12 @@ export class Toshihiko extends EventEmitter2 {
     }
 
     /**
-     * Create a cache object
+     * 创建缓存对象 / Create a cache object
+     * @param param 缓存配置或实例 / Cache options or instance
+     * @returns 缓存实例 / Cache instance
      */
     static createCache(param: CacheOptions | CacheInstance): CacheInstance | null {
-        // If param itself is a cache instance
+        // 如果参数本身就是缓存实例 / If param itself is a cache instance
         if (typeof (param as CacheInstance).deleteData === "function" &&
             typeof (param as CacheInstance).deleteKeys === "function" &&
             typeof (param as CacheInstance).setData === "function" &&
@@ -102,7 +137,7 @@ export class Toshihiko extends EventEmitter2 {
         const func = m.create;
         const keys = getParamNames(func);
 
-        // Fill param.?? to Cache.create
+        // 填充参数到 Cache.create / Fill param to Cache.create
         return func.apply(undefined, keys.map((key: string) => (cacheParam as ObjStatic)[key]));
     }
 }

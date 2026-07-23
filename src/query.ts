@@ -1,5 +1,9 @@
 /**
  * Toshihiko - Query class
+ * Toshihiko - 查询类
+ * 
+ * 提供链式查询构建器，支持 where、fields、limit、order 等操作
+ * Provides a chainable query builder supporting where, fields, limit, order, etc.
  */
 
 import _ from "lodash";
@@ -8,24 +12,52 @@ import { promisify } from "./util/common";
 import { Yukari } from "./yukari";
 import { ObjStatic, ResultCallback, FindOptions, PromisifiedCallback } from "./types";
 
+/**
+ * 查询类 / Query class
+ * 
+ * 用法示例 / Usage example:
+ * ```javascript
+ * const results = await model.where({ age: { $gt: 18 } })
+ *     .fields(["name", "age"])
+ *     .order({ age: -1 })
+ *     .limit(10)
+ *     .find();
+ * ```
+ */
 export class ToshihikoQuery {
+    /** Toshihiko 实例 / Toshihiko instance */
     public readonly toshihiko: any;
+    /** 数据库适配器 / Database adapter */
     public readonly adapter: any;
+    /** 模型实例 / Model instance */
     public readonly model: any;
+    /** 缓存实例 / Cache instance */
     public readonly cache: any;
 
+    /** 查询字段 / Fields to select */
     public _fields: string[];
+    /** 分页限制 / Limit pagination */
     public _limit: number[];
+    /** 排序规则 / Order rules */
     public _order: ObjStatic[];
+    /** 更新数据 / Update data */
     public _updateData: ObjStatic;
+    /** 查询条件 / Where conditions */
     public _where: ObjStatic;
+    /** 强制索引 / Force index */
     public _index: string;
+    /** 数据库连接 / Database connection */
     public _conn: any;
 
-    // Aliases
+    /** 别名：field -> fields / Alias: field -> fields */
     public field: (fields: string | string[]) => ToshihikoQuery;
+    /** 别名：orderBy -> order / Alias: orderBy -> order */
     public orderBy: (order: string | ObjStatic | Array<string | ObjStatic>) => ToshihikoQuery;
 
+    /**
+     * 创建查询 / Create a query
+     * @param model 模型实例 / Model instance
+     */
     constructor(model: any) {
         this.toshihiko = model.parent;
         this.adapter = model.parent.adapter;
@@ -40,13 +72,15 @@ export class ToshihikoQuery {
         this._index = "";
         this._conn = null;
 
-        // Aliases
+        // 设置别名 / Set aliases
         this.field = this.fields;
         this.orderBy = this.order;
     }
 
     /**
-     * Set index key
+     * 设置强制索引 / Set index key
+     * @param idx 索引名 / Index name
+     * @returns this
      */
     index(idx: string): ToshihikoQuery {
         this._index = idx;
@@ -54,7 +88,9 @@ export class ToshihikoQuery {
     }
 
     /**
-     * Set where condition
+     * 设置查询条件 / Set where condition
+     * @param condition 条件对象 / Condition object
+     * @returns this
      */
     where(condition: ObjStatic): ToshihikoQuery {
         if (typeof condition !== "object") {
@@ -66,7 +102,9 @@ export class ToshihikoQuery {
     }
 
     /**
-     * Set fields
+     * 设置查询字段 / Set fields
+     * @param fields 字段名或数组 / Field name(s) or array
+     * @returns this
      */
     fields(fields: string | string[]): ToshihikoQuery {
         if (typeof fields === "string") {
@@ -82,7 +120,10 @@ export class ToshihikoQuery {
     }
 
     /**
-     * Set limit
+     * 设置分页限制 / Set limit
+     * @param limit 限制数量或 [offset, count] / Limit count or [offset, count]
+     * @param second 第二个参数（可选）/ Second parameter (optional)
+     * @returns this
      */
     limit(limit: number | string | Array<number | string>, second?: number | string): ToshihikoQuery {
         if (arguments.length >= 2) {
@@ -110,7 +151,9 @@ export class ToshihikoQuery {
     }
 
     /**
-     * Set order
+     * 设置排序 / Set order
+     * @param order 排序规则 / Order rules
+     * @returns this
      */
     order(order: string | ObjStatic | Array<string | ObjStatic>): ToshihikoQuery {
         let result: ObjStatic[];
@@ -156,7 +199,9 @@ export class ToshihikoQuery {
     }
 
     /**
-     * Do count
+     * 执行计数查询 / Do count
+     * @param callback 回调函数 / Callback function
+     * @returns Promise 计数结果 / Promise count result
      */
     count(callback?: ResultCallback): Promise<number> {
         const promisifiedCallback = promisify(callback);
@@ -167,10 +212,14 @@ export class ToshihikoQuery {
     }
 
     /**
-     * Do find
+     * 执行查询 / Do find
+     * @param callback 回调函数 / Callback function
+     * @param toJSON 是否转为 JSON / Whether to convert to JSON
+     * @param options 查询选项 / Find options
+     * @returns Promise 查询结果 / Promise find result
      */
     find(callback?: ResultCallback | boolean | FindOptions, toJSON?: boolean | FindOptions, options?: FindOptions): Promise<any> {
-        // Parse flexible arguments
+        // 解析灵活参数 / Parse flexible arguments
         for (let i = 0; i < arguments.length; i++) {
             switch (typeof arguments[i]) {
                 case "function": callback = arguments[i] as ResultCallback; break;
@@ -219,7 +268,11 @@ export class ToshihikoQuery {
     }
 
     /**
-     * Do find by primary key(s)
+     * 根据主键查询 / Do find by primary key(s)
+     * @param _id 主键值 / Primary key value(s)
+     * @param callback 回调函数 / Callback function
+     * @param toJSON 是否转为 JSON / Whether to convert to JSON
+     * @returns Promise 查询结果 / Promise find result
      */
     findById(_id: any, callback?: ResultCallback, toJSON?: boolean): Promise<any> {
         const self = this;
@@ -254,7 +307,7 @@ export class ToshihikoQuery {
                         return;
                     }
 
-                    // fallback with no cache
+                    // 缓存未命中，回退到数据库查询 / Cache miss, fallback to database query
                     self.where(id).findOne(callback, toJSON).then(resolve).catch(reject);
                 });
             });
@@ -264,14 +317,20 @@ export class ToshihikoQuery {
     }
 
     /**
-     * Do find one record
+     * 查询单条记录 / Do find one record
+     * @param callback 回调函数 / Callback function
+     * @param toJSON 是否转为 JSON / Whether to convert to JSON
+     * @returns Promise 查询结果 / Promise find result
      */
     findOne(callback?: ResultCallback, toJSON?: boolean): Promise<any> {
         return this.find(callback, toJSON, { single: true });
     }
 
     /**
-     * Do update
+     * 执行更新 / Do update
+     * @param data 更新数据 / Update data
+     * @param callback 回调函数 / Callback function
+     * @returns Promise 更新结果 / Promise update result
      */
     update(data: ObjStatic, callback?: ResultCallback): Promise<any> {
         if (undefined === callback) callback = function () {};
@@ -283,7 +342,9 @@ export class ToshihikoQuery {
     }
 
     /**
-     * Do delete
+     * 执行删除 / Do delete
+     * @param callback 回调函数 / Callback function
+     * @returns Promise 删除结果 / Promise delete result
      */
     delete(callback?: ResultCallback): Promise<any> {
         if (undefined === callback) callback = function () {};
@@ -294,7 +355,9 @@ export class ToshihikoQuery {
     }
 
     /**
-     * Set the connection
+     * 设置数据库连接 / Set the connection
+     * @param conn 连接对象 / Connection object
+     * @returns this
      */
     conn(conn: any): ToshihikoQuery {
         this._conn = conn;
@@ -302,7 +365,9 @@ export class ToshihikoQuery {
     }
 
     /**
-     * Do adapter's execute
+     * 执行原始 SQL / Do adapter's execute
+     * @param args SQL 语句和回调 / SQL statement and callback
+     * @returns Promise 执行结果 / Promise execute result
      */
     execute(...args: any[]): Promise<any> {
         let trueCallback: Function = function () {};

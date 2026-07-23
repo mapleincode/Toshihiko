@@ -1,9 +1,15 @@
 /**
  * Toshihiko - SQL Escaper utilities
+ * Toshihiko - SQL 转义工具
+ * 
+ * 提供 SQL 字符串转义功能，防止 SQL 注入攻击
+ * Provides SQL string escaping to prevent SQL injection attacks
  */
 
 /**
- * Escape SQL string
+ * 转义 SQL 字符串 / Escape SQL string
+ * @param str 待转义的字符串 / String to escape
+ * @returns 转义后的字符串 / Escaped string
  */
 export function escape(str: any): any {
     if (typeof str !== "string") {
@@ -28,7 +34,9 @@ export function escape(str: any): any {
 }
 
 /**
- * Escape SQL string for LIKE
+ * 转义 LIKE 语句中的特殊字符 / Escape SQL string for LIKE
+ * @param str 待转义的字符串 / String to escape
+ * @returns 转义后的字符串 / Escaped string
  */
 export function escapeLike(str: string): string {
     return str.split("").reduce(function (str: string, ch: string) {
