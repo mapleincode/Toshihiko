@@ -2,7 +2,7 @@
  * Toshihiko - Toshihiko main class tests
  */
 
-import path from "path";
+import * as path from "path";
 
 import { hackAsyncReturn, hackAsyncErr } from "./util/hack";
 import { Toshihiko } from "../src/toshihiko";
