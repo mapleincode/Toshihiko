@@ -37,3 +37,6 @@ package-lock.json
 # Compiled output (TypeScript -> JavaScript)
 dist/
 lib/
+.DS_Store
+Thumbs.db
+desktop.ini
