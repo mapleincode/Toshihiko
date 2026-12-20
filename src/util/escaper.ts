@@ -8,6 +8,14 @@
 
 /**
  * 转义 SQL 字符串 / Escape SQL string
+ *
+ * 安全警示 / Security note: 这是遗留的通用转义工具，未感知 mysql 连接字符集，
+ * 与驱动的 SqlString.escape 实现可能不一致（ANSI_QUOTES/GBK 等场景存在绕过风险）。
+ * 构造 SQL（尤其 WHERE/SET 值）时请改用 mysql 连接/驱动的 escape（SqlString），
+ * 不要依赖本函数做 SQL 注入防护。
+ * This legacy helper is NOT charset-aware and may diverge from the driver's
+ * SqlString.escape; for building SQL use the mysql connection/driver escape instead.
+ *
  * @param str 待转义的字符串 / String to escape
  * @returns 转义后的字符串 / Escaped string
  */

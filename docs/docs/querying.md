@@ -321,3 +321,11 @@ eg.
 ```
 
 Assume you're using MySQL, `data` above will be translate to `SET a = a + 1, b = BIT_COUNT(a ^ 1)`.
+
+> **⚠️ Security Warning / 安全警示**
+>
+> The substring inside `{{` / `}}` is inserted into the SQL statement **as-is, without any escaping or parameterization**. It is a raw SQL expression, not a bound value.
+>
+> **Never let untrusted / user-controlled input reach an update value**, especially a `{{...}}` raw expression. Doing so leads to SQL injection (e.g. a user supplying `"{{1; DROP TABLE users}}"` or any crafted payload). Only use raw commands with hardcoded, developer-controlled expressions. For any value that originates from users or external input, pass it as a normal field value (which is escaped / parameterized) instead of wrapping it in `{{` / `}}`.
+>
+> `{{` / `}}` 内的子串会**原样拼接进 SQL，不做任何转义或参数化**，属于 raw 表达式而非绑定值。**禁止将不可信/用户输入传入 update 值**（尤其是 `{{...}}` raw 表达式），否则会造成 SQL 注入。raw 命令仅用于开发者硬编码的可信表达式；任何来自用户或外部的值都应作为普通字段值传入（会被转义/参数化），切勿用 `{{` / `}}` 包裹。

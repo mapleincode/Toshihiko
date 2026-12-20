@@ -11,7 +11,6 @@ import SqlParser from "toshihiko-mysqlparser";
 
 import { BaseAdapter } from "./base";
 import { extend } from "../util/common";
-import { escape } from "../util/escaper";
 import { ObjStatic, QueryOptions, ResultCallback } from "../types";
 import type { Toshihiko } from "../toshihiko";
 import type { ToshihikoModel } from "../model";
@@ -120,6 +119,33 @@ export class MySQLAdapter extends BaseAdapter {
     }
 
     /**
+     * 使用 mysql 连接（驱动）的 escape 转义值，替代自研 escaper，
+     * 与驱动参数化查询的转义实现保持一致（SqlString，感知连接配置/字符集），
+     * 避免自研 escape 与 SqlString.escape 不一致导致的注入风险。
+     * 返回去除外层引号后的转义内容，调用方保持原有双引号包裹行为不变。
+     * Escape a value via the mysql connection's driver escape (SqlString) instead of
+     * the bespoke escaper; returns the inner escaped content without surrounding quotes
+     * so callers keep their existing double-quote wrapping behavior.
+     */
+    private escapeValue(value: any): any {
+        if (typeof value !== "string") {
+            return value;
+        }
+
+        const escapeFn = (this.mysql && typeof this.mysql.escape === "function")
+            ? this.mysql.escape.bind(this.mysql)
+            : SqlString.escape;
+        const escaped = escapeFn(value);
+
+        // 驱动 escape 返回单引号包裹的字符串，去除外层单引号以保持调用方双引号包裹
+        if (typeof escaped === "string" && escaped.length >= 2 &&
+            escaped[0] === "'" && escaped[escaped.length - 1] === "'") {
+            return escaped.slice(1, -1);
+        }
+        return escaped;
+    }
+
+    /**
      * Make where segment with field kv pair
      */
     makeFieldWhere(model: ToshihikoModel, key: string, condition: unknown, logic?: string): string {
@@ -134,7 +160,7 @@ export class MySQLAdapter extends BaseAdapter {
             condition = field.restore(condition);
             let sql = `\`${field.column}\` = `;
             if (field.type.needQuotes) {
-                sql += `"${escape(condition)}"`;
+                sql += `"${this.escapeValue(condition)}"`;
             } else {
                 sql += condition;
             }
@@ -192,7 +218,7 @@ export class MySQLAdapter extends BaseAdapter {
                         debug(`○ ${field.column} =>`, seg);
 
                         if (field.type.needQuotes) {
-                            seg = seg.map((value: any) => `"${escape(value)}"`);
+                            seg = seg.map((value: any) => `"${this.escapeValue(value)}"`);
                         }
 
                         debug(`❤ ${field.column} =>`, seg);
@@ -205,7 +231,7 @@ export class MySQLAdapter extends BaseAdapter {
                         debug(`○ ${field.column} => BEWTEEN`, seg);
 
                         if (field.type.needQuotes) {
-                            seg = seg.map((value: any) => `"${escape(value)}"`);
+                            seg = seg.map((value: any) => `"${this.escapeValue(value)}"`);
                         }
 
                         debug(`❤ ${field.column} => BETWEEN`, seg);
@@ -239,7 +265,7 @@ export class MySQLAdapter extends BaseAdapter {
                         value = field.restore(value);
                         debug(`○ ${field.column} =>`, value);
 
-                        if (field.type.needQuotes) value = `("${escape(value)}")`;
+                        if (field.type.needQuotes) value = `("${this.escapeValue(value)}")`;
                         debug(`❤ ${field.column} =>`, value);
                         return `\`${field.column}\` ${symbol} ${value}`;
                     };
@@ -275,7 +301,7 @@ export class MySQLAdapter extends BaseAdapter {
         debug(`${field.column} => ${condition}`);
         let sql = `\`${field.column}\` = `;
         if (field.type.needQuotes) {
-            sql += `"${escape(condition)}"`;
+            sql += `"${this.escapeValue(condition)}"`;
         } else {
             sql += condition;
         }
@@ -384,7 +410,7 @@ export class MySQLAdapter extends BaseAdapter {
                 pattern += SqlParser.sqlNameToColumn(value.substr(2, value.length - 4), model.nameToColumn);
             } else {
                 if (!field.needQuotes) {
-                    pattern += `${escape(field.restore(value))}`;
+                    pattern += `${this.escapeValue(field.restore(value))}`;
                 } else {
                     pattern += "?";
                     params.push(field.restore(value));
